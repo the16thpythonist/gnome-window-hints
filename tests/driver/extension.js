@@ -453,6 +453,9 @@ async function testTargets() {
     let t = targetsOverlay();
     check('targets: shortcut asks the detector', fake.requests.length === 1 &&
         GLib.file_test(fake.requests[0].image ?? '', GLib.FileTest.EXISTS), JSON.stringify(fake.requests[0]));
+    const [, png] = GLib.file_get_contents(fake.requests[0].image);
+    const pngW = new DataView(png.buffer, png.byteOffset, 24).getUint32(16);
+    check('targets: the screenshot is sent scaled down', pngW <= 1024 && pngW >= 900, `${pngW} px wide`);
     check('targets: one label per detected target', t && !t.closed && t.labels.length === 3, `${t?.labels.length}`);
     check('targets: text fields are marked', t?.labels.some(l => l.cls === 'text'));
     await screenshot('6-targets');
@@ -507,12 +510,52 @@ async function testTargets() {
     await sleep(500);
 }
 
+// Demo (WH_DEMO_SOCKET set): a real app with the real detector service, for a
+// screenshot of how the labels look. Not part of the checks.
+async function demoTargets(sock) {
+    const before = new Set(global.get_window_actors().map(a => a.meta_window));
+    const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE});
+    launcher.setenv('GDK_BACKEND', 'wayland', true);
+    launcher.spawnv(['nautilus', '--new-window', '/usr/share']);
+    let win = null;
+    for (let i = 0; i < 100 && !win; i++) {
+        await sleep(100);
+        win = global.get_window_actors().map(a => a.meta_window)
+            .find(w => !before.has(w) && w.get_title() && !w.skip_taskbar && !w.get_title().startsWith('@!'));
+    }
+    if (!win) {
+        log('demo: no window');
+        return;
+    }
+    await sleep(2500);
+    win.move_resize_frame(false, 120, 60, 1500, 950);
+    win.activate(global.get_current_time());
+    await sleep(1500);
+    settings().set_string('detector-socket', sock);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(3000);
+    log(`demo: ${ext().stateObj.targets?.labels.length ?? 0} labels`);
+    await screenshot('demo-targets');
+    type(ext().stateObj.targets?.labels[0]?.hint[0] ?? 'a');
+    await sleep(400);
+    await screenshot('demo-targets-typed');
+    key(Clutter.KEY_Escape);
+    settings().reset('detector-socket');
+    win.kill();
+}
+
 export default class TestDriver extends Extension {
     enable() {
         if (this._started)
             return;
         this._started = true;
-        run().catch(e => log(`FAIL driver crashed: ${e}\n${e.stack}`)).finally(() => {
+        const demo = GLib.getenv('WH_DEMO_SOCKET');
+        (demo ? sleep(2500).then(() => {
+            const seat = Clutter.get_default_backend().get_default_seat();
+            keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+            pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+            return demoTargets(demo);
+        }) : run()).catch(e => log(`FAIL driver crashed: ${e}\n${e.stack}`)).finally(() => {
             log('DONE');
             global.context.terminate();
         });

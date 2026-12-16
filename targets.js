@@ -8,6 +8,7 @@
 // the box's centre. Space switches to the plain grid. Without the service, or
 // when it is too slow, the grid opens instead.
 
+import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -19,6 +20,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {isShortcut, keyChar, makeHints} from './util.js';
 
 const TIMEOUT_MS = 4000;
+const SHOT_PX = 1024;       // long side of the image sent to the detector (its input size)
 const ROW_PX = 14;          // labels within this many px vertically count as one row
 
 export function detectorSocket(settings) {
@@ -128,10 +130,18 @@ export class TargetOverlay {
         const dir = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'window-hints']);
         GLib.mkdir_with_parents(dir, 0o700);
         const path = GLib.build_filenamev([dir, 'targets.png']);
-        await this._screenshot(path);
+        const t0 = GLib.get_monotonic_time();
+        let imgW;
+        try {
+            imgW = this._smallShot(path);
+        } catch (e) {
+            console.debug(`window-hints: small screenshot failed (${e.message}), using a full one`);
+            await this._screenshot(path);
+            [imgW] = this._pngSize(path);
+        }
+        this._shotMs = Math.round((GLib.get_monotonic_time() - t0) / 1000);
         if (this._closed)
             return;
-        const [imgW] = await this._pngSize(path);
         const scale = imgW / this._buffer.w;
         const reply = await this._ask({image: path, scale});
         if (this._closed)
@@ -139,6 +149,29 @@ export class TargetOverlay {
         if (!reply.ok)
             throw new Error(reply.error ?? 'detector error');
         this._show(reply.targets, scale, reply.ms);
+    }
+
+    // The window's image straight from the compositor, scaled down to the
+    // detector's input size before it is encoded: encoding and decoding a
+    // full-resolution PNG took most of the time. Returns the image width.
+    _smallShot(path) {
+        const surface = this._win.get_compositor_private().get_image(null);
+        if (!surface)
+            throw new Error('no window image');
+        const sw = surface.getWidth(), sh = surface.getHeight();
+        const f = Math.min(1, SHOT_PX / Math.max(sw, sh));
+        const tw = Math.max(1, Math.round(sw * f)), th = Math.max(1, Math.round(sh * f));
+        const out = new Cairo.ImageSurface(Cairo.Format.RGB24, tw, th);
+        const cr = new Cairo.Context(out);
+        cr.scale(tw / sw, th / sh);
+        cr.setSourceSurface(surface, 0, 0);
+        cr.getSource().setFilter(Cairo.Filter.GOOD);
+        cr.paint();
+        cr.$dispose();
+        out.writeToPNG(path);
+        out.finish();
+        surface.finish();
+        return tw;
     }
 
     _screenshot(path) {
@@ -226,7 +259,7 @@ export class TargetOverlay {
         this._actor.set_child_above_sibling(this._status, null);
         this._status.text = `${this._labels.length} targets  ·  Space: grid  ·  Esc`;
         this._placeStatus();
-        console.debug(`window-hints: ${this._labels.length} targets in ${ms} ms (detector)`);
+        console.debug(`window-hints: ${this._labels.length} targets, screenshot ${this._shotMs} ms, detector ${ms} ms`);
     }
 
     _onKeyPress(event) {

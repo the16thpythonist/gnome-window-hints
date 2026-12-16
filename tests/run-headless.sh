@@ -37,7 +37,7 @@ EOF
 # would write the test settings into your real settings database.
 env -u WAYLAND_DISPLAY -u DISPLAY \
     XDG_DATA_HOME="$TMP/data" XDG_CONFIG_HOME="$TMP/config" XDG_RUNTIME_DIR="$TMP/runtime" \
-    WH_TEST_UUID="$UUID" WH_TEST_OUT="$OUT" WH_TEST_REPO="$REPO" GSK_RENDERER=cairo \
+    WH_DEMO_SOCKET="${WH_DEMO_SOCKET:-}" WH_TEST_UUID="$UUID" WH_TEST_OUT="$OUT" WH_TEST_REPO="$REPO" GSK_RENDERER=cairo \
     timeout "$TIMEOUT" dbus-run-session -- bash "$TMP/session.sh" > "$TMP/shell.log" 2>&1 || true
 
 cp "$TMP/shell.log" "$OUT/shell.log"
