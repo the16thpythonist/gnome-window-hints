@@ -63,19 +63,19 @@
 }
 
 .window-hints-target {
-  background-color: #f6d32d;
+  background-color: rgba(246, 211, 45, 0.7);
   color: #1c1c1c;
   font-family: monospace;
-  font-size: 10pt;
+  font-size: 8.5pt;
   font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  padding: 0 3px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 /* Text fields: same key, white, so typing targets stand out. */
 .window-hints-target.text-field {
-  background-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.7);
 }
 
 .window-hints-targets-status {
