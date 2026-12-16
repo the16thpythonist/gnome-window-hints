@@ -417,6 +417,9 @@ function fakeDetector(path, win, mode) {
                 [...box(5 / 6, 5 / 6), 0.9, 'clickable', 'Button'],
                 [...box(1 / 2, 0.55), 0.8, 'clickable', 'Button'],
                 [...box(1 / 6, 0.25), 0.7, 'text', 'Text Input'],
+                // A stacked pair (icon above its name) on button 3: merged into one target.
+                [...box(5 / 6, 0.2), 0.6, 'clickable', 'File Icon'],
+                [...box(5 / 6, 0.2).map((v, k) => (k === 1 ? v + 22 * s : v)), 0.6, 'clickable', 'Text'],
             ]};
             conn.get_output_stream().write_all(new TextEncoder().encode(`${JSON.stringify(reply)}\n`), null);
             conn.close(null);
@@ -456,7 +459,7 @@ async function testTargets() {
     const [, png] = GLib.file_get_contents(fake.requests[0].image);
     const pngW = new DataView(png.buffer, png.byteOffset, 24).getUint32(16);
     check('targets: the screenshot is sent scaled down', pngW <= 1024 && pngW >= 900, `${pngW} px wide`);
-    check('targets: one label per detected target', t && !t.closed && t.labels.length === 3, `${t?.labels.length}`);
+    check('targets: one label per target, stacked pair merged', t && !t.closed && t.labels.length === 4, `${t?.labels.length}`);
     check('targets: text fields are marked', t?.labels.some(l => l.cls === 'text'));
     await screenshot('6-targets');
     const nine = t.labels.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a));

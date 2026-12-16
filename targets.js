@@ -40,6 +40,46 @@ function intersect(a, b) {
     return x2 > x && y2 > y ? {x, y, w: x2 - x, h: y2 - y} : null;
 }
 
+const MERGE_GAP = 14;       // px: stacked targets closer than this become one (icon + its name)
+
+/**
+ * Merges targets stacked on top of each other that nearly touch, such as a file
+ * icon and its name, into one target. The click goes to the middle of the
+ * largest part (the icon), not into the gap between them.
+ *
+ * @param {object[]} boxes - {x, y, w, h, cls} in stage coordinates
+ * @returns {object[]} - {x, y (click point), box: {x, y, w, h}, cls}
+ */
+export function mergeStacked(boxes) {
+    const groups = boxes.map(b => ({box: {...b}, parts: [b]}));
+    let merged = true;
+    while (merged) {
+        merged = false;
+        outer: for (let i = 0; i < groups.length; i++) {
+            for (let j = i + 1; j < groups.length; j++) {
+                const a = groups[i].box, b = groups[j].box;
+                const gap = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+                const dx = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2));
+                if (gap <= MERGE_GAP && dx < 0.25 * Math.max(a.w, b.w)) {
+                    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+                    groups[i].box = {x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y};
+                    groups[i].parts.push(...groups[j].parts);
+                    groups.splice(j, 1);
+                    merged = true;
+                    break outer;
+                }
+            }
+        }
+    }
+    return groups.map(g => {
+        const main = g.parts.reduce((m, p) => (p.w * p.h > m.w * m.h ? p : m));
+        return {
+            x: main.x + main.w / 2, y: main.y + main.h / 2, box: g.box,
+            cls: g.parts.some(p => p.cls === 'text') ? 'text' : 'clickable',
+        };
+    });
+}
+
 export class TargetOverlay {
     /**
      * @param {Gio.Settings} settings - the extension settings
@@ -235,11 +275,14 @@ export class TargetOverlay {
 
     _show(targets, scale, ms) {
         const r = this._rect;
-        const pts = targets.map(([x, y, w, h, , cls]) => ({
-            x: this._buffer.x + (x + w / 2) / scale,
-            y: this._buffer.y + (y + h / 2) / scale,
-            cls,
-        })).filter(p => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
+        // Boxes in stage coordinates, inside the visible part of the window.
+        const boxes = targets.map(([x, y, w, h, , cls]) => ({
+            x: this._buffer.x + x / scale, y: this._buffer.y + y / scale, w: w / scale, h: h / scale, cls,
+        })).filter(bx => {
+            const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+            return cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h;
+        });
+        const pts = mergeStacked(boxes);
         if (!pts.length) {
             this._toGrid();
             return;
@@ -247,14 +290,27 @@ export class TargetOverlay {
         pts.sort((a, b) => Math.floor(a.y / ROW_PX) - Math.floor(b.y / ROW_PX) || a.x - b.x);
         const hints = makeHints(pts.length, this._settings.get_string('hint-chars'));
         this._labels = pts.map((p, i) => ({...p, hint: hints[i]})).filter(p => p.hint);
+        // Faint outlines first, so every tag lies above every outline.
+        for (const p of this._labels) {
+            p.outline = new St.Widget({
+                style_class: 'window-hints-target-box',
+                x: Math.round(p.box.x), y: Math.round(p.box.y),
+                width: Math.round(p.box.w), height: Math.round(p.box.h),
+            });
+            this._actor.add_child(p.outline);
+        }
         for (const p of this._labels) {
             p.actor = new St.Label({style_class: 'window-hints-target', text: p.hint.toUpperCase()});
             if (p.cls === 'text')
                 p.actor.add_style_class_name('text-field');
             this._actor.add_child(p.actor);
+            // Tag just above-left of the target, outside it, so its content
+            // stays readable; kept inside the window.
             const [, w] = p.actor.get_preferred_width(-1);
             const [, h] = p.actor.get_preferred_height(w);
-            p.actor.set_position(Math.round(p.x - w / 2), Math.round(p.y - h / 2));
+            const tx = Math.min(Math.max(r.x, p.box.x - 3), r.x + r.w - w);
+            const ty = Math.max(r.y, p.box.y - h + 3);
+            p.actor.set_position(Math.round(tx), Math.round(ty));
         }
         this._actor.set_child_above_sibling(this._status, null);
         this._status.text = `${this._labels.length} targets  ·  Space: grid  ·  Esc`;
@@ -295,6 +351,7 @@ export class TargetOverlay {
         this._typed = typed;
         for (const p of this._labels) {
             p.actor.visible = p.hint.startsWith(typed);
+            p.outline.visible = p.actor.visible;
             if (p.actor.visible)
                 p.actor.clutter_text.set_markup(typed
                     ? `<span fgalpha="35%">${typed.toUpperCase()}</span>${p.hint.slice(typed.length).toUpperCase()}`
