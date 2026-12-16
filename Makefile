@@ -27,12 +27,13 @@ install: schemas/gschemas.compiled
 # installed extension to a fresh folder and prints a line to paste into
 # Looking Glass (Alt+F2, lg) that unloads the old one and loads the copy.
 # The copy is used until the next login; after that the normal install is.
-LIVE_DIR = $(HOME)/.cache/window-hints-live/$(shell date +%Y%m%d-%H%M%S)
+# The folder must be named like the uuid, so the copy goes one level down.
+LIVE_DIR := $(HOME)/.cache/window-hints-live/$(shell date +%Y%m%d-%H%M%S)/$(UUID)
 live: install
 	mkdir -p '$(LIVE_DIR)'
 	cp -r '$(INSTALL_DIR)/.' '$(LIVE_DIR)/'
 	@echo "Paste into Looking Glass (prints 1 when active):"
-	@echo "const em = Main.extensionManager; const u = '$(UUID)'; await em.unloadExtension(em.lookup(u)); const e = em.createExtensionObject(u, Gio.File.new_for_path('$(LIVE_DIR)'), 2); await em.loadExtension(e); em.lookup(u).state"
+	@echo "const em = Main.extensionManager; const u = '$(UUID)'; const old = em.lookup(u); if (old) await em.unloadExtension(old); await em.loadExtension(em.createExtensionObject(u, Gio.File.new_for_path('$(LIVE_DIR)'), 2)); em.lookup(u).state"
 
 uninstall:
 	rm -rf '$(INSTALL_DIR)'
