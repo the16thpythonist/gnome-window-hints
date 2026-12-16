@@ -63,19 +63,19 @@
 }
 
 .window-hints-target {
-  background-color: rgba(246, 211, 45, 0.7);
+  background-color: rgba(246, 211, 45, 0.4);
   color: #1c1c1c;
   font-family: monospace;
   font-size: 8.5pt;
   font-weight: 800;
   padding: 0 3px;
   border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
 }
 
 /* Text fields: same key, white, so typing targets stand out. */
 .window-hints-target.text-field {
-  background-color: rgba(255, 255, 255, 0.7);
+  background-color: rgba(255, 255, 255, 0.4);
 }
 
 .window-hints-targets-status {
