@@ -1,13 +1,19 @@
 # Window Hints
 
-A GNOME Shell extension for switching windows without the mouse.
+A GNOME Shell extension for using windows without the mouse:
 
-Press <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> and every window on the current workspace gets a letter.
-That combination is awkward on purpose: it is meant to be sent by a key remapper. With
-[keyd](https://github.com/rvaiya/keyd) and CapsLock as a layer, add `space = M-C-A-space` to the layer
-so that <kbd>Caps</kbd>+<kbd>Space</kbd> shows the hints. Release <kbd>Caps</kbd> before typing the letter
-if the layer remaps letters (e.g. IJKL to arrows).
-Type the letter and that window comes to the front.
+- **Window hints** – every window on the workspace gets a letter; type it to switch to that window.
+- **Click grid** – a grid of two-letter cells over the focused window; type two letters to click there.
+- **Focus another screen** – jump to the next or previous monitor.
+
+The default shortcuts (<kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd> + a key) are awkward on
+purpose: they are meant to be sent by a key remapper such as keyd, see [Shortcuts](#shortcuts).
+GNOME Shell 50, Wayland.
+
+## Window hints
+
+Press <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> and every window on the current
+workspace gets a letter. Type the letter and that window comes to the front.
 
 ![Hints on four windows](docs/hints.png)
 
@@ -25,8 +31,7 @@ Type the letter and that window comes to the front.
 
 ## Click grid
 
-<kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> (with keyd: `dot = M-C-A-dot` in a layer, e.g.
-<kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd>) puts a grid over the focused window. Every cell has two
+<kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> puts a grid over the focused window. Every cell has two
 letters: the first (yellow) picks the row, the second the column. After the second letter the grid
 closes and the mouse clicks the middle of that cell, like a real click.
 
@@ -45,15 +50,31 @@ next screen to the right and <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kb
 left, wrapping around. The window you used last on that screen comes to the front; screens without a
 window on the current workspace are skipped.
 
-Works on GNOME Shell 50, Wayland and X11.
+## Shortcuts
+
+| Action | Default | keyd line (CapsLock as layer `nav`) | Gives |
+|---|---|---|---|
+| Window hints | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> | `[nav]` `space = M-C-A-space` | <kbd>Caps</kbd>+<kbd>Space</kbd> |
+| Click grid | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> | `[nav+alt]` `dot = M-C-A-dot` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> |
+| Next screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> | `[nav+alt]` `k = M-C-A-down` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> |
+| Previous screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> | `[nav+alt]` `i = M-C-A-up` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> |
+
+With [keyd](https://github.com/rvaiya/keyd), `capslock = layer(nav)` in `[main]` makes CapsLock the layer
+key. If the layer remaps letters (for example IJKL to arrows), release <kbd>Caps</kbd> before typing the
+hint or grid letters. Any shortcut can also be changed in the settings below.
 
 ## Install
 
 ```bash
+git clone https://github.com/the16thpythonist/gnome-window-hints
+cd gnome-window-hints
 make install
 ```
 
 GNOME Shell picks up a new extension at the next login. Then enable it in the Extensions app.
+
+To try changes without logging out, `make live` copies the extension to a fresh folder and prints
+a line for Looking Glass (<kbd>Alt</kbd>+<kbd>F2</kbd>, `lg`) that swaps the running extension for it.
 
 ## Settings
 
