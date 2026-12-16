@@ -1,0 +1,9 @@
+{
+  "uuid": "window-hints@the16thpythonist.github.io",
+  "name": "Window Hints",
+  "description": "Switch windows without the mouse. Press Super+J and every window on the current workspace gets a letter, placed on the part of the window you can see. Type the letter and that window comes to the front. Esc, a click or Super+J again cancels.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.window-hints",
+  "url": "https://github.com/the16thpythonist/gnome-window-hints",
+  "version": 1
+}

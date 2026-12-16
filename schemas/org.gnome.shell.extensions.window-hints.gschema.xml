@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist gettext-domain="window-hints">
+  <schema id="org.gnome.shell.extensions.window-hints"
+          path="/org/gnome/shell/extensions/window-hints/">
+    <key name="show-hints" type="as">
+      <default><![CDATA[['<Super>j']]]></default>
+      <summary>Show the window hints</summary>
+      <description>Shortcut that puts a letter on every window of the current workspace. Pressing it again closes the hints.</description>
+    </key>
+    <key name="hint-chars" type="s">
+      <default>'asdfjklghqweruiopzxcvbnm'</default>
+      <summary>Hint letters</summary>
+      <description>Characters used for the hints, in the order they are handed out. Each window gets one character; only when there are more windows than characters do some get two.</description>
+    </key>
+    <key name="show-titles" type="b">
+      <default>true</default>
+      <summary>Show app icon and window title</summary>
+      <description>Show the app icon and the window title next to each hint, so that two windows of the same app can be told apart.</description>
+    </key>
+    <key name="dim" type="b">
+      <default>true</default>
+      <summary>Dim the screen</summary>
+      <description>Darken the screen slightly while the hints are shown.</description>
+    </key>
+  </schema>
+</schemalist>

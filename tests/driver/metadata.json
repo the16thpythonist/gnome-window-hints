@@ -1,0 +1,7 @@
+{
+  "uuid": "window-hints-test@the16thpythonist.github.io",
+  "name": "Window Hints test driver",
+  "description": "Drives Window Hints inside a headless test shell. Not for normal use.",
+  "shell-version": ["50"],
+  "version": 1
+}
