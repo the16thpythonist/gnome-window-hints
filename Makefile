@@ -5,7 +5,7 @@ INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 SOURCES := metadata.json extension.js grid.js util.js stylesheet.css LICENSE
 SCHEMAS := $(wildcard schemas/*.gschema.xml)
 
-.PHONY: all install uninstall pack test clean
+.PHONY: all install uninstall live pack test clean
 
 all: schemas/gschemas.compiled
 
@@ -21,6 +21,18 @@ install: schemas/gschemas.compiled
 	cp $(SOURCES) '$(INSTALL_DIR)/'
 	cp $(SCHEMAS) schemas/gschemas.compiled '$(INSTALL_DIR)/schemas/'
 	@echo "Installed to $(INSTALL_DIR)"
+
+# Swaps the running extension for the current code without logging out.
+# GNOME caches an extension's code by its folder, so this copies the
+# installed extension to a fresh folder and prints a line to paste into
+# Looking Glass (Alt+F2, lg) that unloads the old one and loads the copy.
+# The copy is used until the next login; after that the normal install is.
+LIVE_DIR = $(HOME)/.cache/window-hints-live/$(shell date +%Y%m%d-%H%M%S)
+live: install
+	mkdir -p '$(LIVE_DIR)'
+	cp -r '$(INSTALL_DIR)/.' '$(LIVE_DIR)/'
+	@echo "Paste into Looking Glass (prints 1 when active):"
+	@echo "const em = Main.extensionManager; const u = '$(UUID)'; await em.unloadExtension(em.lookup(u)); const e = em.createExtensionObject(u, Gio.File.new_for_path('$(LIVE_DIR)'), 2); await em.loadExtension(e); em.lookup(u).state"
 
 uninstall:
 	rm -rf '$(INSTALL_DIR)'
