@@ -29,7 +29,7 @@ MODE=user
 cat > "$TMP/session.sh" <<EOF
 gsettings set org.gnome.shell enabled-extensions "['$UUID', '$DRIVER_UUID']"
 gsettings set org.gnome.shell welcome-dialog-last-shown-version '999'
-exec gnome-shell --headless --virtual-monitor 1920x1080 --mode=$MODE --no-x11
+exec gnome-shell --headless --virtual-monitor 1920x1080 --virtual-monitor 1280x720 --virtual-monitor 1280x720 --mode=$MODE --no-x11
 EOF
 
 # The environment must be set *before* dbus-run-session: services it starts on

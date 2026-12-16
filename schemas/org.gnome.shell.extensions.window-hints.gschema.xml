@@ -4,9 +4,24 @@
   <schema id="org.gnome.shell.extensions.window-hints"
           path="/org/gnome/shell/extensions/window-hints/">
     <key name="show-hints" type="as">
-      <default><![CDATA[['<Super>j']]]></default>
+      <default><![CDATA[['<Super><Control><Alt>space']]]></default>
       <summary>Show the window hints</summary>
-      <description>Shortcut that puts a letter on every window of the current workspace. Pressing it again closes the hints.</description>
+      <description>Shortcut that puts a letter on every window of the current workspace. Pressing it again closes the hints. The default is meant to be sent by a key remapper (keyd: Caps+Space).</description>
+    </key>
+    <key name="focus-monitor-next" type="as">
+      <default><![CDATA[['<Super><Control><Alt>Down']]]></default>
+      <summary>Focus the next screen</summary>
+      <description>Shortcut that focuses the most recently used window on the next screen to the right (wrapping around). Screens without a window on the current workspace are skipped.</description>
+    </key>
+    <key name="focus-monitor-prev" type="as">
+      <default><![CDATA[['<Super><Control><Alt>Up']]]></default>
+      <summary>Focus the previous screen</summary>
+      <description>Shortcut that focuses the most recently used window on the next screen to the left (wrapping around). Screens without a window on the current workspace are skipped.</description>
+    </key>
+    <key name="show-grid" type="as">
+      <default><![CDATA[['<Super><Control><Alt>period']]]></default>
+      <summary>Show the click grid</summary>
+      <description>Shortcut that puts a grid of two-letter cells over the focused window. Typing a cell's letters (row, then column) clicks the middle of that cell. Pressing it again closes the grid. The default is meant to be sent by a key remapper (keyd: Caps+Alt+Period).</description>
     </key>
     <key name="hint-chars" type="s">
       <default>'asdfjklghqweruiopzxcvbnm'</default>

@@ -67,13 +67,15 @@ function click(x, y) {
 }
 
 const SUPER = Clutter.KEY_Super_L;
+// The default shortcut, which keyd sends for Caps+Space.
+const SHORTCUT = [Clutter.KEY_space, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]];
 const ext = () => Main.extensionManager.lookup(UUID);
 const overlay = () => ext()?.stateObj?.overlay;
 const focusTitle = () => global.display.get_focus_window()?.get_title();
 const settings = () => ext().stateObj.getSettings();
 
 async function showHints() {
-    key(Clutter.KEY_j, [SUPER]);
+    key(...SHORTCUT);
     await sleep(300);
     return overlay();
 }
@@ -84,10 +86,10 @@ function findWindow(title) {
     return global.get_window_actors().map(a => a.meta_window).find(w => w.get_title() === title);
 }
 
-async function openWindow(title) {
+async function openWindow(title, ...args) {
     const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
     launcher.setenv('GDK_BACKEND', 'wayland', true);
-    launcher.spawnv(['gjs', '-m', `${REPO}/tests/testwin.js`, title]);
+    launcher.spawnv(['gjs', '-m', `${REPO}/tests/testwin.js`, title, ...args]);
     for (let i = 0; i < 50; i++) {
         await sleep(100);
         const w = findWindow(title);
@@ -143,7 +145,7 @@ async function run() {
 
     // Show the hints.
     let o = await showHints();
-    check('Super+J shows the hints', !!o && !o.closed);
+    check('the shortcut shows the hints', !!o && !o.closed);
     check('the hints hold the keyboard', Main.modalCount === 1);
     const titles = (o?.targets ?? []).map(t => t.window.get_title()).sort();
     check('one hint per visible window, none for the minimized one',
@@ -174,11 +176,11 @@ async function run() {
     check('typing a hint focuses that window', focusTitle() === 'Alpha', focusTitle());
     await sleep(200);
 
-    // Super+J twice closes; Escape closes; unknown letters are ignored.
+    // The shortcut twice closes; Escape closes; unknown letters are ignored.
     o = await showHints();
-    key(Clutter.KEY_j, [SUPER]);
+    key(...SHORTCUT);
     await sleep(300);
-    check('Super+J again closes', o.closed && Main.modalCount === 0 && focusTitle() === 'Alpha');
+    check('the shortcut again closes', o.closed && Main.modalCount === 0 && focusTitle() === 'Alpha');
 
     o = await showHints();
     const unused = 'asdfjklghqweruiopzxcvbnm'.split('').find(c => !o.targets.some(t => t.hint === c));
@@ -250,12 +252,58 @@ async function run() {
     await sleep(800);
     check('a window closing closes the hints', o.closed && Main.modalCount === 0);
 
+    // Focus the next / previous screen. Left screen: Alpha, Bravo, Charlie;
+    // middle screen: only the minimized Echo (skipped); right screen: Golf.
+    const mons = [...Main.layoutManager.monitors].sort((a, b) => a.x - b.x);
+    check('three test screens, the big one on the left',
+        mons.length === 3 && mons[0].x === 0 && mons[0].width === 1920,
+        mons.map(m => `${m.index}:${m.x},${m.y} ${m.width}x${m.height}`).join(' '));
+    wins.Echo.unminimize();
+    await sleep(200);
+    wins.Echo.move_resize_frame(false, mons[1].x + 100, mons[1].y + 100, 400, 300);
+    await sleep(200);
+    wins.Echo.minimize();
+    const golf = await openWindow('Golf');
+    await sleep(300);
+    golf.move_resize_frame(false, mons[2].x + 100, mons[2].y + 100, 600, 400);
+    await sleep(300);
+    check('test windows on the right screens',
+        golf.get_monitor() === mons[2].index && wins.Echo.get_monitor() === mons[1].index &&
+        wins.Alpha.get_monitor() === mons[0].index,
+        `Golf ${golf.get_monitor()} Echo ${wins.Echo.get_monitor()} Alpha ${wins.Alpha.get_monitor()}`);
+    wins.Charlie.activate(global.get_current_time());
+    await sleep(200);
+    wins.Alpha.activate(global.get_current_time());
+    await sleep(200);
+    const CTRL = Clutter.KEY_Control_L, ALT = Clutter.KEY_Alt_L;
+    key(Clutter.KEY_Down, [SUPER, CTRL, ALT]);
+    await sleep(300);
+    check('next screen skips one with only a minimized window', focusTitle() === 'Golf', focusTitle());
+    key(Clutter.KEY_Down, [SUPER, CTRL, ALT]);
+    await sleep(300);
+    check('next screen wraps to the most recently used window there', focusTitle() === 'Alpha', focusTitle());
+    key(Clutter.KEY_Up, [SUPER, CTRL, ALT]);
+    await sleep(300);
+    check('previous screen wraps around', focusTitle() === 'Golf', focusTitle());
+    key(Clutter.KEY_Up, [SUPER, CTRL, ALT]);
+    await sleep(300);
+    check('previous screen back to the left one', focusTitle() === 'Alpha', focusTitle());
+    golf.delete(global.get_current_time());
+    await sleep(500);
+
+    await testGrid();
+    wins.Alpha.activate(global.get_current_time());
+    await sleep(300);
+
     // Disable / enable.
     Main.extensionManager.disableExtension(UUID);
     await sleep(300);
-    key(Clutter.KEY_j, [SUPER]);
+    key(...SHORTCUT);
     await sleep(300);
     check('disabled: shortcut does nothing', Main.modalCount === 0 && !overlay());
+    key(Clutter.KEY_Down, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(300);
+    check('disabled: screen shortcut does nothing', focusTitle() === 'Alpha', focusTitle());
     Main.extensionManager.enableExtension(UUID);
     await sleep(300);
     o = await showHints();
@@ -265,6 +313,83 @@ async function run() {
     Main.extensionManager.disableExtension(UUID);
     await sleep(200);
     check('no grab left behind', Main.modalCount === 0);
+}
+
+const grid = () => ext()?.stateObj?.grid;
+
+async function showGrid() {
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(300);
+    return grid();
+}
+
+async function testGrid() {
+    const win = await openWindow('Buttons', 'buttons');
+    await sleep(300);
+    win.move_resize_frame(false, 300, 150, 900, 600);
+    await sleep(300);
+    win.activate(global.get_current_time());
+    await sleep(400);
+    const title = () => win.get_title();
+
+    let g = await showGrid();
+    check('grid: shortcut shows the grid', !!g && !g.closed && Main.modalCount === 1);
+    const fr = rect(win);
+    check('grid: covers the focused window',
+        g.rect.x === fr.x && g.rect.y === fr.y && g.rect.w === fr.w && g.rect.h === fr.h,
+        `${JSON.stringify(g.rect)} vs ${JSON.stringify(fr)}`);
+    check('grid: cells fit the window', g.cols >= 10 && g.rows >= 10 && g.cols <= 24 && g.rows <= 24,
+        `${g.cols}x${g.rows}`);
+    await screenshot('4-grid');
+
+    // Aim at button 9 (bottom right): first letter picks the row.
+    const code9 = g.codeAt(fr.x + fr.w * 5 / 6, fr.y + fr.h * 5 / 6);
+    type(code9[0]);
+    await sleep(200);
+    check('grid: first letter picks a row', g.typed === code9[0] && !g.closed, g.typed);
+    await screenshot('5-grid-row');
+    key(Clutter.KEY_BackSpace);
+    await sleep(200);
+    check('grid: Backspace takes the row back', g.typed === '' && !g.closed);
+    type(code9);
+    await sleep(500);
+    check('grid: two letters close the grid', g.closed && !grid() && Main.modalCount === 0);
+    check('grid: the click lands on the right button', title() === 'Buttons: 9', `${code9} -> ${title()}`);
+    const [px, py] = global.get_pointer();
+    check('grid: the mouse is in that cell', g.codeAt(px, py) === code9, `${px},${py}`);
+
+    // Middle button.
+    g = await showGrid();
+    const code5 = g.codeAt(fr.x + fr.w / 2, fr.y + fr.h * 0.55);
+    type(code5);
+    await sleep(500);
+    check('grid: second click on another button', title() === 'Buttons: 5', `${code5} -> ${title()}`);
+
+    // Cancelling.
+    g = await showGrid();
+    const unusedRow = 'asdfjklghqweruiopzxcvbnm'[g.rows];
+    if (unusedRow) {
+        type(unusedRow);
+        await sleep(200);
+        check('grid: a letter beyond the last row is ignored', !g.closed && g.typed === '');
+    }
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+    check('grid: Escape closes without clicking', g.closed && Main.modalCount === 0 && title() === 'Buttons: 5');
+
+    g = await showGrid();
+    type(code9[0]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(300);
+    check('grid: shortcut again closes without clicking', g.closed && Main.modalCount === 0 && title() === 'Buttons: 5');
+
+    g = await showGrid();
+    click(10, 10);
+    await sleep(300);
+    check('grid: a mouse click closes it', g.closed && Main.modalCount === 0);
+
+    win.delete(global.get_current_time());
+    await sleep(500);
 }
 
 export default class TestDriver extends Extension {

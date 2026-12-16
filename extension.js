@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Window Hints: press a shortcut (Super+J by default) and every window on the
+// Window Hints: press a shortcut (Super+Ctrl+Alt+Space by default) and every window on the
 // current workspace gets a letter, placed in the middle of the largest part of
 // the window that is actually visible. Typing the letter focuses that window.
+// Two more shortcuts move the focus to the next screen to the left or right.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -13,6 +14,9 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+import {GridOverlay} from './grid.js';
+import {alphabetOf, isShortcut, keyChar} from './util.js';
 
 const HINT_TYPES = new Set([
     Meta.WindowType.NORMAL,
@@ -61,7 +65,7 @@ const contains = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y +
  * @returns {string[]}
  */
 export function makeHints(n, chars) {
-    const alphabet = [...new Set([...chars.toLowerCase()].filter(c => c.trim()))];
+    const alphabet = alphabetOf(chars);
     if (n <= 0 || alphabet.length < 2)
         return [];
     const hints = [''];
@@ -72,32 +76,6 @@ export function makeHints(n, chars) {
             hints.push(prefix + c);
     }
     return hints.slice(offset, offset + n);
-}
-
-// Parses an accelerator like '<Super>j' into a keysym and modifier mask, so the
-// shortcut can close the hints again while they hold the keyboard.
-function parseAccelerator(accel) {
-    const mods = {
-        super: Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK,
-        control: Clutter.ModifierType.CONTROL_MASK,
-        primary: Clutter.ModifierType.CONTROL_MASK,
-        ctrl: Clutter.ModifierType.CONTROL_MASK,
-        alt: Clutter.ModifierType.MOD1_MASK,
-        shift: Clutter.ModifierType.SHIFT_MASK,
-    };
-    const m = /^((?:<[^>]+>)*)(.+)$/.exec(accel ?? '');
-    if (!m)
-        return null;
-    const masks = [...m[1].matchAll(/<([^>]+)>/g)].map(x => mods[x[1].toLowerCase()] ?? 0);
-    const name = m[2];
-    const keysym = Clutter[`KEY_${name}`] ?? Clutter[`KEY_${name.toLowerCase()}`];
-    return keysym ? {keysym, masks} : null;
-}
-
-// Lower-case character of a key, or '' for keys without one.
-function keyChar(keysym) {
-    const code = Clutter.keysym_to_unicode(keysym);
-    return code ? String.fromCodePoint(code).toLowerCase() : '';
 }
 
 // ---------------------------------------------------------------- overlay
@@ -302,18 +280,13 @@ class HintOverlay {
 
     _onKeyPress(event) {
         const keysym = event.get_key_symbol();
-        const state = event.get_state();
 
         if (keysym === Clutter.KEY_Escape) {
             this.close();
             return Clutter.EVENT_STOP;
         }
         const char = keyChar(keysym);
-        const isShortcut = this._settings.get_strv('show-hints').some(accel => {
-            const a = parseAccelerator(accel);
-            return a && char && keyChar(a.keysym) === char && a.masks.every(mask => state & mask);
-        });
-        if (isShortcut) {
+        if (isShortcut(this._settings, 'show-hints', event)) {
             this.close();
             return Clutter.EVENT_STOP;
         }
@@ -386,18 +359,107 @@ export default class WindowHintsExtension extends Extension {
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL,
             () => this.toggle());
+        this._grid = null;
+        // Clicks on the grid go through this virtual pointer: the extension runs
+        // inside the compositor, so it can click like a real mouse.
+        this._pointer = Clutter.get_default_backend().get_default_seat()
+            .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        Main.wm.addKeybinding('show-grid', this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL,
+            () => this.toggleGrid());
+        for (const [name, step] of [['focus-monitor-next', 1], ['focus-monitor-prev', -1]]) {
+            Main.wm.addKeybinding(name, this._settings,
+                Meta.KeyBindingFlags.NONE,
+                Shell.ActionMode.NORMAL,
+                () => this.focusMonitor(step));
+        }
     }
 
     disable() {
         Main.wm.removeKeybinding('show-hints');
+        Main.wm.removeKeybinding('focus-monitor-next');
+        Main.wm.removeKeybinding('focus-monitor-prev');
+        Main.wm.removeKeybinding('show-grid');
         this._overlay?.close();
         this._overlay = null;
+        this._grid?.close();
+        this._grid = null;
+        if (this._clickSource)
+            GLib.source_remove(this._clickSource);
+        this._clickSource = 0;
+        this._pointer = null;
         this._settings = null;
     }
 
     // Also used by the tests.
     get overlay() {
         return this._overlay;
+    }
+
+    get grid() {
+        return this._grid;
+    }
+
+    // Grid over the focused window; typing a cell's two letters clicks there.
+    toggleGrid() {
+        if (this._grid) {
+            this._grid.close();
+            return;
+        }
+        const win = global.display.get_focus_window();
+        if (!win)
+            return;
+        const grid = new GridOverlay(this._settings, win, (x, y) => this._clickAt(x, y), g => {
+            if (this._grid === g)
+                this._grid = null;
+        });
+        if (!grid.closed)
+            this._grid = grid;
+    }
+
+    // Moves the mouse to (x, y) and left-clicks, a moment after the grid has
+    // let go of the input so the click reaches the window below.
+    _clickAt(x, y) {
+        if (this._clickSource)
+            GLib.source_remove(this._clickSource);
+        this._clickSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+            this._clickSource = 0;
+            const t = GLib.get_monotonic_time();
+            this._pointer.notify_absolute_motion(t, x, y);
+            this._pointer.notify_button(t, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+            this._pointer.notify_button(t, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /**
+     * Focuses the most recently used window on the next screen to the right
+     * (step 1) or left (step -1) of the focused one, wrapping around. Screens
+     * with no window on the current workspace are skipped.
+     *
+     * @param {number} step - 1 or -1
+     */
+    focusMonitor(step) {
+        const order = [...Main.layoutManager.monitors]
+            .sort((a, b) => a.x - b.x || a.y - b.y)
+            .map(m => m.index);
+        if (order.length < 2)
+            return;
+        const focused = global.display.get_focus_window();
+        const pos = Math.max(0, order.indexOf(focused?.get_monitor() ?? global.display.get_current_monitor()));
+        const workspace = global.workspace_manager.get_active_workspace();
+        // Most recently used first.
+        const windows = global.display.get_tab_list(Meta.TabList.NORMAL, workspace)
+            .filter(w => !w.minimized && !w.get_title()?.startsWith('@!'));
+        for (let i = 1; i < order.length; i++) {
+            const monitor = order[((pos + step * i) % order.length + order.length) % order.length];
+            const win = windows.find(w => w.get_monitor() === monitor);
+            if (win) {
+                win.activate(global.get_current_time());
+                return;
+            }
+        }
     }
 
     toggle() {

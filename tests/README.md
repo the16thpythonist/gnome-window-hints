@@ -15,10 +15,13 @@ keyboard and pointer devices to check:
 
 - one hint per visible window, none for the minimized one; single distinct letters in reading order
 - every label on a visible part of its window, labels never overlapping, the hidden window marked
-- typing a letter (also with Super still held), clicking a label, Super+J again, Esc, a click on
+- typing a letter (also with Super still held), clicking a label, the shortcut again, Esc, a click on
   empty space, and letters that match nothing
 - two-letter hints, fading of non-matching labels, Backspace
 - titles off, a window closing while the hints are shown
+- the click grid: it covers the focused window, first letter picks a row, Backspace, and two letters
+  click real GTK buttons in a test window (`testwin.js <title> buttons`); Esc, the shortcut and a
+  mouse click close it without clicking
 - disable and re-enable, and that no keyboard grab is left behind
 
 It prints one `PASS` or `FAIL` line per check, then quits the shell. Screenshots and the full
