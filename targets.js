@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Click targets: letters on the clickable elements of the focused window.
+//
+// The window is captured as a PNG in $XDG_RUNTIME_DIR/window-hints/ and sent to
+// a local detector service (screen-targets' st-serve) over a Unix socket. It
+// answers with boxes in image pixels; each box gets a label, typing it clicks
+// the box's centre. Space switches to the plain grid. Without the service, or
+// when it is too slow, the grid opens instead.
+
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {isShortcut, keyChar, makeHints} from './util.js';
+
+const TIMEOUT_MS = 4000;
+const ROW_PX = 14;          // labels within this many px vertically count as one row
+
+export function detectorSocket(settings) {
+    return settings.get_string('detector-socket') ||
+        GLib.build_filenamev([GLib.get_user_runtime_dir(), 'screen-targets.sock']);
+}
+
+/** Whether the detector service is there (its socket exists). */
+export function detectorAvailable(settings) {
+    return settings.get_boolean('detect-targets') &&
+        GLib.file_test(detectorSocket(settings), GLib.FileTest.EXISTS);
+}
+
+function intersect(a, b) {
+    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+    return x2 > x && y2 > y ? {x, y, w: x2 - x, h: y2 - y} : null;
+}
+
+export class TargetOverlay {
+    /**
+     * @param {Gio.Settings} settings - the extension settings
+     * @param {Meta.Window} win - the focused window
+     * @param {object} cb - {click(x, y), grid(win), closed(overlay)}
+     */
+    constructor(settings, win, cb) {
+        this._settings = settings;
+        this._win = win;
+        this._cb = cb;
+        this._typed = '';
+        this._labels = [];
+        this._signals = [];
+        this._closed = false;
+        this._timeout = 0;
+        this._cancel = new Gio.Cancellable();
+
+        const f = win.get_frame_rect();
+        const m = Main.layoutManager.monitors[win.get_monitor()];
+        this._rect = intersect({x: f.x, y: f.y, w: f.width, h: f.height},
+            {x: m.x, y: m.y, w: m.width, h: m.height}) ?? {x: f.x, y: f.y, w: f.width, h: f.height};
+        const b = win.get_buffer_rect();
+        this._buffer = {x: b.x, y: b.y, w: b.width, h: b.height};
+
+        this._actor = new St.Widget({
+            reactive: true, x: 0, y: 0, width: global.stage.width, height: global.stage.height,
+        });
+        this._dim = new St.Widget({
+            style_class: 'window-hints-targets-dim',
+            x: this._rect.x, y: this._rect.y, width: this._rect.w, height: this._rect.h,
+        });
+        this._actor.add_child(this._dim);
+        this._status = new St.Label({style_class: 'window-hints-targets-status', text: 'Finding targets…  ·  Space: grid'});
+        this._actor.add_child(this._status);
+        Main.layoutManager.uiGroup.add_child(this._actor);
+        this._placeStatus();
+
+        this._grab = Main.pushModal(this._actor);
+        this._actor.connect('key-press-event', (_a, event) => this._onKeyPress(event));
+        this._actor.connect('button-release-event', () => {
+            this.close();
+            return Clutter.EVENT_STOP;
+        });
+        const close = () => this.close();
+        this._connect(win, 'unmanaging', close);
+        this._connect(global.workspace_manager, 'active-workspace-changed', close);
+        this._connect(Main.overview, 'showing', close);
+        this._connect(Main.sessionMode, 'updated', close);
+        this._connect(Main.layoutManager, 'monitors-changed', close);
+
+        this._timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TIMEOUT_MS, () => {
+            this._timeout = 0;
+            if (!this._labels.length)
+                this._toGrid();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._detect().catch(e => {
+            if (!this._closed) {
+                console.warn(`window-hints: target detection failed: ${e.message}`);
+                this._toGrid();
+            }
+        });
+    }
+
+    // For the tests.
+    get closed() {
+        return this._closed;
+    }
+
+    get labels() {
+        return this._labels;
+    }
+
+    get typed() {
+        return this._typed;
+    }
+
+    _connect(obj, signal, fn) {
+        this._signals.push([obj, obj.connect(signal, fn)]);
+    }
+
+    _placeStatus() {
+        const [, w] = this._status.get_preferred_width(-1);
+        this._status.set_position(Math.round(this._rect.x + (this._rect.w - w) / 2), this._rect.y + 8);
+    }
+
+    async _detect() {
+        const dir = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'window-hints']);
+        GLib.mkdir_with_parents(dir, 0o700);
+        const path = GLib.build_filenamev([dir, 'targets.png']);
+        await this._screenshot(path);
+        if (this._closed)
+            return;
+        const [imgW] = await this._pngSize(path);
+        const scale = imgW / this._buffer.w;
+        const reply = await this._ask({image: path, scale});
+        if (this._closed)
+            return;
+        if (!reply.ok)
+            throw new Error(reply.error ?? 'detector error');
+        this._show(reply.targets, scale, reply.ms);
+    }
+
+    _screenshot(path) {
+        return new Promise((resolve, reject) => {
+            const stream = Gio.File.new_for_path(path).replace(null, false, Gio.FileCreateFlags.NONE, null);
+            new Shell.Screenshot().screenshot_window(true, false, stream, (shooter, res) => {
+                try {
+                    shooter.screenshot_window_finish(res);
+                    stream.close(null);
+                    resolve();
+                } catch (e) {
+                    stream.close(null);
+                    reject(e);
+                }
+            });
+        });
+    }
+
+    // Width and height from the PNG header (bytes 16..23), without decoding it.
+    _pngSize(path) {
+        const [, bytes] = GLib.file_get_contents(path);
+        const v = new DataView(bytes.buffer, bytes.byteOffset, 24);
+        return [v.getUint32(16), v.getUint32(20)];
+    }
+
+    _ask(request) {
+        return new Promise((resolve, reject) => {
+            const client = new Gio.SocketClient();
+            const addr = Gio.UnixSocketAddress.new(detectorSocket(this._settings));
+            client.connect_async(addr, this._cancel, (c, res) => {
+                let conn;
+                try {
+                    conn = c.connect_finish(res);
+                } catch (e) {
+                    reject(e);
+                    return;
+                }
+                const out = conn.get_output_stream();
+                const data = new TextEncoder().encode(`${JSON.stringify(request)}\n`);
+                out.write_all_async(data, GLib.PRIORITY_DEFAULT, this._cancel, (o, r) => {
+                    try {
+                        o.write_all_finish(r);
+                    } catch (e) {
+                        reject(e);
+                        return;
+                    }
+                    const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()});
+                    input.read_line_async(GLib.PRIORITY_DEFAULT, this._cancel, (i, r2) => {
+                        try {
+                            const [line] = i.read_line_finish_utf8(r2);
+                            conn.close(null);
+                            resolve(JSON.parse(line ?? '{}'));
+                        } catch (e) {
+                            reject(e);
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    _show(targets, scale, ms) {
+        const r = this._rect;
+        const pts = targets.map(([x, y, w, h, , cls]) => ({
+            x: this._buffer.x + (x + w / 2) / scale,
+            y: this._buffer.y + (y + h / 2) / scale,
+            cls,
+        })).filter(p => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
+        if (!pts.length) {
+            this._toGrid();
+            return;
+        }
+        pts.sort((a, b) => Math.floor(a.y / ROW_PX) - Math.floor(b.y / ROW_PX) || a.x - b.x);
+        const hints = makeHints(pts.length, this._settings.get_string('hint-chars'));
+        this._labels = pts.map((p, i) => ({...p, hint: hints[i]})).filter(p => p.hint);
+        for (const p of this._labels) {
+            p.actor = new St.Label({style_class: 'window-hints-target', text: p.hint.toUpperCase()});
+            if (p.cls === 'text')
+                p.actor.add_style_class_name('text-field');
+            this._actor.add_child(p.actor);
+            const [, w] = p.actor.get_preferred_width(-1);
+            const [, h] = p.actor.get_preferred_height(w);
+            p.actor.set_position(Math.round(p.x - w / 2), Math.round(p.y - h / 2));
+        }
+        this._actor.set_child_above_sibling(this._status, null);
+        this._status.text = `${this._labels.length} targets  ·  Space: grid  ·  Esc`;
+        this._placeStatus();
+        console.debug(`window-hints: ${this._labels.length} targets in ${ms} ms (detector)`);
+    }
+
+    _onKeyPress(event) {
+        const keysym = event.get_key_symbol();
+        if (keysym === Clutter.KEY_Escape || isShortcut(this._settings, 'show-grid', event)) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
+        if (keysym === Clutter.KEY_space) {
+            this._toGrid();
+            return Clutter.EVENT_STOP;
+        }
+        if (keysym === Clutter.KEY_BackSpace) {
+            this._setTyped(this._typed.slice(0, -1));
+            return Clutter.EVENT_STOP;
+        }
+        const char = keyChar(keysym);
+        if (!char || !this._labels.length)
+            return Clutter.EVENT_STOP;
+        const typed = this._typed + char;
+        const matches = this._labels.filter(p => p.hint.startsWith(typed));
+        if (matches.length === 1 && matches[0].hint === typed) {
+            const {x, y} = matches[0];
+            this.close();
+            this._cb.click(Math.round(x), Math.round(y));
+        } else if (matches.length) {
+            this._setTyped(typed);
+        }
+        return Clutter.EVENT_STOP;
+    }
+
+    _setTyped(typed) {
+        this._typed = typed;
+        for (const p of this._labels) {
+            p.actor.visible = p.hint.startsWith(typed);
+            if (p.actor.visible)
+                p.actor.clutter_text.set_markup(typed
+                    ? `<span fgalpha="35%">${typed.toUpperCase()}</span>${p.hint.slice(typed.length).toUpperCase()}`
+                    : p.hint.toUpperCase());
+        }
+    }
+
+    _toGrid() {
+        const win = this._win;
+        this.close();
+        this._cb.grid(win);
+    }
+
+    close() {
+        if (this._closed)
+            return;
+        this._closed = true;
+        this._cancel.cancel();
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = 0;
+        for (const [obj, id] of this._signals)
+            obj.disconnect(id);
+        this._signals = [];
+        if (this._grab) {
+            Main.popModal(this._grab);
+            this._grab = null;
+        }
+        this._actor?.destroy();
+        this._actor = null;
+        this._cb.closed?.(this);
+    }
+}

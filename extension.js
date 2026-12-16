@@ -16,7 +16,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {GridOverlay} from './grid.js';
-import {alphabetOf, isShortcut, keyChar} from './util.js';
+import {TargetOverlay, detectorAvailable} from './targets.js';
+import {isShortcut, keyChar, makeHints} from './util.js';
+
+export {makeHints};
 
 const HINT_TYPES = new Set([
     Meta.WindowType.NORMAL,
@@ -55,28 +58,6 @@ function subtract(a, b) {
 const rectOf = r => ({x: r.x, y: r.y, w: r.width, h: r.height});
 const area = r => r.w * r.h;
 const contains = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-
-/**
- * Prefix-free hint strings for n targets. Single characters as long as there
- * are enough; otherwise the last single characters are expanded into pairs.
- *
- * @param {number} n - number of hints
- * @param {string} chars - characters to use, in order
- * @returns {string[]}
- */
-export function makeHints(n, chars) {
-    const alphabet = alphabetOf(chars);
-    if (n <= 0 || alphabet.length < 2)
-        return [];
-    const hints = [''];
-    let offset = 0;
-    while (hints.length - offset < n || hints.length === 1) {
-        const prefix = hints[offset++];
-        for (const c of alphabet)
-            hints.push(prefix + c);
-    }
-    return hints.slice(offset, offset + n);
-}
 
 // ---------------------------------------------------------------- overlay
 
@@ -360,6 +341,7 @@ export default class WindowHintsExtension extends Extension {
             Shell.ActionMode.NORMAL,
             () => this.toggle());
         this._grid = null;
+        this._targets = null;
         // Clicks on the grid go through this virtual pointer: the extension runs
         // inside the compositor, so it can click like a real mouse.
         this._pointer = Clutter.get_default_backend().get_default_seat()
@@ -385,6 +367,8 @@ export default class WindowHintsExtension extends Extension {
         this._overlay = null;
         this._grid?.close();
         this._grid = null;
+        this._targets?.close();
+        this._targets = null;
         if (this._clickSource)
             GLib.source_remove(this._clickSource);
         this._clickSource = 0;
@@ -401,14 +385,41 @@ export default class WindowHintsExtension extends Extension {
         return this._grid;
     }
 
-    // Grid over the focused window; typing a cell's two letters clicks there.
+    get targets() {
+        return this._targets;
+    }
+
+    // Caps+Alt+.: letters on the detected click targets of the focused window
+    // when the detector service runs, else the grid. Space in the targets
+    // overlay switches to the grid.
     toggleGrid() {
-        if (this._grid) {
-            this._grid.close();
+        if (this._grid || this._targets) {
+            this._grid?.close();
+            this._targets?.close();
             return;
         }
         const win = global.display.get_focus_window();
         if (!win)
+            return;
+        if (!detectorAvailable(this._settings)) {
+            this._openGrid(win);
+            return;
+        }
+        const t = new TargetOverlay(this._settings, win, {
+            click: (x, y) => this._clickAt(x, y),
+            grid: w => this._openGrid(w),
+            closed: o => {
+                if (this._targets === o)
+                    this._targets = null;
+            },
+        });
+        if (!t.closed)
+            this._targets = t;
+    }
+
+    // Grid over a window; typing a cell's two letters clicks there.
+    _openGrid(win) {
+        if (this._grid)
             return;
         const grid = new GridOverlay(this._settings, win, (x, y) => this._clickAt(x, y), g => {
             if (this._grid === g)

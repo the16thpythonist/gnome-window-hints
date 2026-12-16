@@ -56,3 +56,25 @@ export function isShortcut(settings, key, event) {
 export function alphabetOf(chars) {
     return [...new Set([...chars.toLowerCase()].filter(c => c.trim()))];
 }
+
+/**
+ * Prefix-free hint strings for n targets. Single characters as long as there
+ * are enough; otherwise the last single characters are expanded into pairs.
+ *
+ * @param {number} n - number of hints
+ * @param {string} chars - characters to use, in order
+ * @returns {string[]}
+ */
+export function makeHints(n, chars) {
+    const alphabet = alphabetOf(chars);
+    if (n <= 0 || alphabet.length < 2)
+        return [];
+    const hints = [''];
+    let offset = 0;
+    while (hints.length - offset < n || hints.length === 1) {
+        const prefix = hints[offset++];
+        for (const c of alphabet)
+            hints.push(prefix + c);
+    }
+    return hints.slice(offset, offset + n);
+}

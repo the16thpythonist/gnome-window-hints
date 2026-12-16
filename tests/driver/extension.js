@@ -292,6 +292,7 @@ async function run() {
     await sleep(500);
 
     await testGrid();
+    await testTargets();
     wins.Alpha.activate(global.get_current_time());
     await sleep(300);
 
@@ -387,6 +388,120 @@ async function testGrid() {
     click(10, 10);
     await sleep(300);
     check('grid: a mouse click closes it', g.closed && Main.modalCount === 0);
+
+    win.delete(global.get_current_time());
+    await sleep(500);
+}
+
+// A stand-in for the screen-targets detector service: answers on a Unix socket
+// with boxes at known places of the Buttons window (button 9, button 5 and a
+// "text field" on button 1), in screenshot pixels like the real service.
+function fakeDetector(path, win, mode) {
+    const service = new Gio.SocketService();
+    service.add_address(Gio.UnixSocketAddress.new(path), Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, null);
+    const requests = [];
+    const held = [];
+    service.connect('incoming', (_s, conn) => {
+        const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()});
+        input.read_line_async(GLib.PRIORITY_DEFAULT, null, (i, res) => {
+            const [line] = i.read_line_finish_utf8(res);
+            const req = JSON.parse(line);
+            requests.push(req);
+            if (mode.silent) {
+                held.push(conn);  // keep it open, never answer: the extension must time out
+                return;
+            }
+            const f = win.get_frame_rect(), b = win.get_buffer_rect(), s = req.scale;
+            const box = (fx, fy) => [((f.x + fx * f.width) - b.x) * s - 10, ((f.y + fy * f.height) - b.y) * s - 10, 20, 20];
+            const reply = {ok: true, ms: 5, size: [0, 0], targets: [
+                [...box(5 / 6, 5 / 6), 0.9, 'clickable', 'Button'],
+                [...box(1 / 2, 0.55), 0.8, 'clickable', 'Button'],
+                [...box(1 / 6, 0.25), 0.7, 'text', 'Text Input'],
+            ]};
+            conn.get_output_stream().write_all(new TextEncoder().encode(`${JSON.stringify(reply)}\n`), null);
+            conn.close(null);
+        });
+        return true;
+    });
+    service.start();
+    return {requests, stop: () => {
+        held.forEach(c => c.close(null));
+        service.stop();
+        service.close();
+        GLib.unlink(path);
+    }};
+}
+
+const targetsOverlay = () => ext()?.stateObj?.targets;
+
+async function testTargets() {
+    const win = await openWindow('Targets', 'buttons');
+    await sleep(300);
+    win.move_resize_frame(false, 300, 150, 900, 600);
+    await sleep(300);
+    win.activate(global.get_current_time());
+    await sleep(400);
+    const title = () => win.get_title();
+    const sock = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'fake-detector.sock']);
+    settings().set_string('detector-socket', sock);
+    const mode = {silent: false};
+    const fake = fakeDetector(sock, win, mode);
+
+    // Labels on the detected targets.
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(1500);
+    let t = targetsOverlay();
+    check('targets: shortcut asks the detector', fake.requests.length === 1 &&
+        GLib.file_test(fake.requests[0].image ?? '', GLib.FileTest.EXISTS), JSON.stringify(fake.requests[0]));
+    check('targets: one label per detected target', t && !t.closed && t.labels.length === 3, `${t?.labels.length}`);
+    check('targets: text fields are marked', t?.labels.some(l => l.cls === 'text'));
+    await screenshot('6-targets');
+    const nine = t.labels.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a));
+    type(nine.hint);
+    await sleep(500);
+    check('targets: typing a label clicks that target', t.closed && Main.modalCount === 0 && title() === 'Targets: 9',
+        `${nine.hint} -> ${title()}`);
+
+    // Space switches to the grid.
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(1500);
+    t = targetsOverlay();
+    key(Clutter.KEY_space);
+    await sleep(300);
+    check('targets: Space switches to the grid', t?.closed && !!grid() && !targetsOverlay() && Main.modalCount === 1);
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+    check('targets: Esc in the grid closes everything', !grid() && Main.modalCount === 0);
+
+    // Esc closes the targets without clicking.
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(1500);
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+    check('targets: Esc closes without clicking', !targetsOverlay() && !grid() && Main.modalCount === 0 &&
+        title() === 'Targets: 9');
+
+    // A detector that never answers: the grid opens after the timeout.
+    mode.silent = true;
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(800);
+    check('targets: waiting shows the overlay without labels', !!targetsOverlay() && targetsOverlay().labels.length === 0);
+    await sleep(2000);
+    check('targets: still waiting before the timeout', !!targetsOverlay() && !grid());
+    await sleep(2000);
+    check('targets: a silent detector falls back to the grid after 4 s', !targetsOverlay() && !!grid());
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+
+    // No detector at all: the grid opens directly.
+    fake.stop();
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(300);
+    check('targets: without the service the grid opens directly', !targetsOverlay() && !!grid());
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+    settings().reset('detector-socket');
+    check('targets: no grab left behind', Main.modalCount === 0);
 
     win.delete(global.get_current_time());
     await sleep(500);

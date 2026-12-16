@@ -2,7 +2,7 @@
 
 UUID := $(shell sed -n 's/.*"uuid": *"\([^"]*\)".*/\1/p' metadata.json)
 INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
-SOURCES := metadata.json extension.js grid.js util.js stylesheet.css LICENSE
+SOURCES := metadata.json extension.js grid.js targets.js util.js stylesheet.css LICENSE
 SCHEMAS := $(wildcard schemas/*.gschema.xml)
 
 .PHONY: all install uninstall live pack test clean
@@ -40,7 +40,7 @@ uninstall:
 
 # Zip for extensions.gnome.org.
 pack:
-	gnome-extensions pack --force --extra-source=LICENSE --extra-source=grid.js --extra-source=util.js .
+	gnome-extensions pack --force --extra-source=LICENSE --extra-source=grid.js --extra-source=targets.js --extra-source=util.js .
 
 # Runs the extension in a throwaway headless GNOME Shell; see tests/README.md.
 test:

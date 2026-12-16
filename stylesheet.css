@@ -56,3 +56,33 @@
   font-size: 11pt;
   max-width: 300px;
 }
+
+/* Click targets (Caps+Alt+.): small yellow keys on detected buttons and links. */
+.window-hints-targets-dim {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+
+.window-hints-target {
+  background-color: #f6d32d;
+  color: #1c1c1c;
+  font-family: monospace;
+  font-size: 10pt;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* Text fields: same key, white, so typing targets stand out. */
+.window-hints-target.text-field {
+  background-color: #ffffff;
+}
+
+.window-hints-targets-status {
+  background-color: rgba(30, 30, 32, 0.92);
+  color: #ffffff;
+  font-size: 10.5pt;
+  padding: 4px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}

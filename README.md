@@ -43,6 +43,14 @@ closes and the mouse clicks the middle of that cell, like a real click.
   without clicking.
 - The mouse stays where it clicked.
 
+**Detected targets (optional).** When the
+[screen-targets](https://github.com/the16thpythonist/screen-targets) detector service runs, the same
+shortcut first puts letters on the buttons, links and text fields it finds in a screenshot of the
+window (text fields get a white key). Typing a label clicks the middle of that target; <kbd>Space</kbd>
+switches to the grid. Without the service, or if it takes longer than 4 seconds, the grid opens
+directly. The window screenshot goes to `$XDG_RUNTIME_DIR/window-hints/` and only to the local
+service socket (`$XDG_RUNTIME_DIR/screen-targets.sock`); turn it off with the `detect-targets` setting.
+
 ## Focus another screen
 
 With more than one screen, <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> focuses the

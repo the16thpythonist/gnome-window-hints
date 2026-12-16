@@ -23,6 +23,16 @@
       <summary>Show the click grid</summary>
       <description>Shortcut that puts a grid of two-letter cells over the focused window. Typing a cell's letters (row, then column) clicks the middle of that cell. Pressing it again closes the grid. The default is meant to be sent by a key remapper (keyd: Caps+Alt+Period).</description>
     </key>
+    <key name="detect-targets" type="b">
+      <default>true</default>
+      <summary>Letters on detected click targets</summary>
+      <description>When the screen-targets detector service is running, the click-grid shortcut first puts letters on the buttons, links and text fields it finds in the window (Space switches to the grid). Without the service the grid opens directly.</description>
+    </key>
+    <key name="detector-socket" type="s">
+      <default>''</default>
+      <summary>Detector socket</summary>
+      <description>Unix socket of the detector service. Empty: $XDG_RUNTIME_DIR/screen-targets.sock.</description>
+    </key>
     <key name="hint-chars" type="s">
       <default>'asdfjklghqweruiopzxcvbnm'</default>
       <summary>Hint letters</summary>
