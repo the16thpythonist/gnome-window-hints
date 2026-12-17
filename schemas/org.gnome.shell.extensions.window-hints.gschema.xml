@@ -33,6 +33,38 @@
       <summary>Detector socket</summary>
       <description>Unix socket of the detector service. Empty: $XDG_RUNTIME_DIR/screen-targets.sock.</description>
     </key>
+    <key name="target-style" type="s">
+      <choices>
+        <choice value="letters"/>
+        <choice value="light"/>
+        <choice value="dark"/>
+        <choice value="tag"/>
+      </choices>
+      <default>'letters'</default>
+      <summary>Look of the target labels</summary>
+      <description>letters: coloured letters with a dark edge, hardly any background. light: see-through pill in the label colour with dark letters. dark: see-through dark pill with letters in the label colour. tag: solid tag above-left, outside the element. All but tag sit in the middle of the element.</description>
+    </key>
+    <key name="target-color" type="s">
+      <default>'#f6d32d'</default>
+      <summary>Label colour</summary>
+      <description>Colour of the target labels and their outlines, as #rrggbb or #rgb.</description>
+    </key>
+    <key name="target-text-field-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Label colour for text fields</summary>
+      <description>Colour used in place of the label colour on text fields, as #rrggbb or #rgb.</description>
+    </key>
+    <key name="target-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>45</default>
+      <summary>Label background opacity</summary>
+      <description>Opacity of the pill behind the letters, in percent (styles light and dark; letters uses a faint tint of it, tag ignores it).</description>
+    </key>
+    <key name="target-outline" type="b">
+      <default>true</default>
+      <summary>Outline the targets</summary>
+      <description>Draw a faint outline in the label colour around each detected element.</description>
+    </key>
     <key name="hint-chars" type="s">
       <default>'asdfjklghqweruiopzxcvbnm'</default>
       <summary>Hint letters</summary>

@@ -17,7 +17,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {isShortcut, keyChar, makeHints} from './util.js';
+import {TARGET_STYLES, isShortcut, keyChar, makeHints, parseColor, targetStyle} from './util.js';
 
 const TIMEOUT_MS = 4000;
 const SHOT_PX = 1024;       // long side of the image sent to the detector (its input size)
@@ -282,26 +282,42 @@ export class TargetOverlay {
         pts.sort((a, b) => Math.floor(a.y / ROW_PX) - Math.floor(b.y / ROW_PX) || a.x - b.x);
         const hints = makeHints(pts.length, this._settings.get_string('hint-chars'));
         this._labels = pts.map((p, i) => ({...p, hint: hints[i]})).filter(p => p.hint);
-        // Faint outlines first, so every tag lies above every outline.
+        const set = this._settings;
+        const style = TARGET_STYLES.includes(set.get_string('target-style')) ? set.get_string('target-style') : 'letters';
+        const opacity = set.get_int('target-opacity') / 100;
+        const looks = {
+            clickable: targetStyle(style, parseColor(set.get_string('target-color')) ?? [246, 211, 45], opacity),
+            text: targetStyle(style, parseColor(set.get_string('target-text-field-color')) ?? [255, 255, 255], opacity),
+        };
+        // Faint outlines first, so every label lies above every outline.
+        const outline = set.get_boolean('target-outline');
         for (const p of this._labels) {
             p.outline = new St.Widget({
                 style_class: 'window-hints-target-box',
+                style: looks[p.cls === 'text' ? 'text' : 'clickable'].outline,
                 x: Math.round(p.box.x), y: Math.round(p.box.y),
                 width: Math.round(p.box.w), height: Math.round(p.box.h),
+                visible: outline,
             });
             this._actor.add_child(p.outline);
         }
+        this._outline = outline;
         for (const p of this._labels) {
-            p.actor = new St.Label({style_class: 'window-hints-target', text: p.hint.toUpperCase()});
+            p.actor = new St.Label({
+                style_class: `window-hints-target ${style}`,
+                style: looks[p.cls === 'text' ? 'text' : 'clickable'].label,
+                text: p.hint.toUpperCase(),
+            });
             if (p.cls === 'text')
                 p.actor.add_style_class_name('text-field');
             this._actor.add_child(p.actor);
-            // Tag just above-left of the target, outside it, so its content
-            // stays readable; kept inside the window.
             const [, w] = p.actor.get_preferred_width(-1);
             const [, h] = p.actor.get_preferred_height(w);
-            const tx = Math.min(Math.max(r.x, p.box.x - 3), r.x + r.w - w);
-            const ty = Math.max(r.y, p.box.y - h + 3);
+            // tag: just above-left of the target, outside it, so its content
+            // stays readable. Others: on the click point. Kept inside the window.
+            const [x, y] = style === 'tag' ? [p.box.x - 3, p.box.y - h + 3] : [p.x - w / 2, p.y - h / 2];
+            const tx = Math.min(Math.max(r.x, x), r.x + r.w - w);
+            const ty = Math.min(Math.max(r.y, y), r.y + r.h - h);
             p.actor.set_position(Math.round(tx), Math.round(ty));
         }
         console.debug(`window-hints: ${this._labels.length} targets, screenshot ${this._shotMs} ms, detector ${ms} ms`);
@@ -340,7 +356,7 @@ export class TargetOverlay {
         this._typed = typed;
         for (const p of this._labels) {
             p.actor.visible = p.hint.startsWith(typed);
-            p.outline.visible = p.actor.visible;
+            p.outline.visible = this._outline && p.actor.visible;
             if (p.actor.visible)
                 p.actor.clutter_text.set_markup(typed
                     ? `<span fgalpha="35%">${typed.toUpperCase()}</span>${p.hint.slice(typed.length).toUpperCase()}`

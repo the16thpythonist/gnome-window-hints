@@ -78,3 +78,41 @@ export function makeHints(n, chars) {
     }
     return hints.slice(offset, offset + n);
 }
+
+/**
+ * Parses #rgb or #rrggbb into [r, g, b]; null if it is neither.
+ *
+ * @param {string} text - the colour
+ * @returns {number[]|null}
+ */
+export function parseColor(text) {
+    const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((text ?? '').trim());
+    if (!m)
+        return null;
+    const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1];
+    return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+
+export const TARGET_STYLES = ['letters', 'light', 'dark', 'tag'];
+
+/**
+ * Inline St style of a target label and of its outline.
+ *
+ * @param {string} style - one of TARGET_STYLES
+ * @param {number[]} rgb - label colour
+ * @param {number} opacity - pill opacity, 0..1
+ * @returns {{label: string, outline: string}}
+ */
+export function targetStyle(style, rgb, opacity) {
+    const c = a => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(1, Math.max(0, a)).toFixed(2)})`;
+    const hex = `#${rgb.map(v => v.toString(16).padStart(2, '0')).join('')}`;
+    const o = Math.min(1, Math.max(0, opacity));
+    const label = {
+        letters: `background-color: ${c(o * 0.35)}; color: ${hex}; font-size: 9.5pt; border: none; ` +
+            'text-shadow: 0 0 3px 2px rgba(0, 0, 0, 1);',
+        light: `background-color: ${c(o)}; color: #1c1c1c; border: 1px solid rgba(0, 0, 0, ${(o * 0.5).toFixed(2)});`,
+        dark: `background-color: rgba(18, 18, 20, ${o.toFixed(2)}); color: ${hex}; border: 1px solid ${c(o + 0.15)};`,
+        tag: `background-color: ${c(0.94)}; color: #1c1c1c; border: 1px solid rgba(0, 0, 0, 0.55);`,
+    }[style] ?? '';
+    return {label, outline: `border: 1px solid ${c(0.67)};`};
+}

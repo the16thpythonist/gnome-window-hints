@@ -462,6 +462,13 @@ async function testTargets() {
     check('targets: one label per target, stacked pair merged', t && !t.closed && t.labels.length === 4, `${t?.labels.length}`);
     check('targets: text fields are marked', t?.labels.some(l => l.cls === 'text'));
     await screenshot('6-targets');
+    const centred = l => {
+        const [x, y] = l.actor.get_transformed_position(), [w, h] = l.actor.get_transformed_size();
+        return Math.abs(x + w / 2 - l.x) <= 2 && Math.abs(y + h / 2 - l.y) <= 2;
+    };
+    check('targets: default style "letters" puts each label on its click point',
+        t.labels.filter(centred).length >= 3 && t.labels.every(l => l.actor.get_style().includes('text-shadow')),
+        `${t.labels.filter(centred).length} centred`);
     const nine = t.labels.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a));
     type(nine.hint);
     await sleep(500);
@@ -486,6 +493,23 @@ async function testTargets() {
     await sleep(300);
     check('targets: Esc closes without clicking', !targetsOverlay() && !grid() && Main.modalCount === 0 &&
         title() === 'Targets: 9');
+
+    // Style "tag" and an own colour: labels above-left of the target, outlines in that colour.
+    settings().set_string('target-style', 'tag');
+    settings().set_string('target-color', '#e01b24');
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    await sleep(1500);
+    t = targetsOverlay();
+    const above = l => l.actor.get_transformed_position()[1] + l.actor.get_transformed_size()[1] <= l.box.y + 4;
+    check('targets: style "tag" puts labels above the target', t?.labels.filter(above).length >= 3,
+        `${t?.labels.filter(above).length} above`);
+    check('targets: label colour setting is used', t?.labels.some(l => l.cls !== 'text' &&
+        l.outline.get_style().includes('rgba(224, 27, 36') && l.actor.get_style().includes('rgba(224, 27, 36')));
+    await screenshot('6-targets-tag');
+    key(Clutter.KEY_Escape);
+    await sleep(300);
+    settings().reset('target-style');
+    settings().reset('target-color');
 
     // A detector that never answers: the grid opens after the timeout.
     mode.silent = true;

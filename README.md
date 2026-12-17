@@ -99,6 +99,21 @@ $S set org.gnome.shell.extensions.window-hints focus-monitor-next "['<Super>brac
 $S set org.gnome.shell.extensions.window-hints focus-monitor-prev "['<Super>bracketleft']"   # previous screen
 ```
 
+Look of the labels on detected targets:
+
+```bash
+$S set org.gnome.shell.extensions.window-hints target-style letters    # letters (default) | light | dark | tag
+$S set org.gnome.shell.extensions.window-hints target-color '#f6d32d'  # label + outline colour
+$S set org.gnome.shell.extensions.window-hints target-text-field-color '#ffffff'
+$S set org.gnome.shell.extensions.window-hints target-opacity 45       # pill opacity in %
+$S set org.gnome.shell.extensions.window-hints target-outline true     # faint outline around each target
+```
+
+`letters`: coloured letters with a dark edge, hardly any background. `light`: see-through pill in the
+label colour, dark letters. `dark`: see-through dark pill, letters in the label colour. These three sit
+on the click point; `tag` is a solid tag above-left, outside the element. Changes apply the next time
+the labels open.
+
 ## Tests
 
 ```bash
