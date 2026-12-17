@@ -47,7 +47,7 @@ closes and the mouse clicks the middle of that cell, like a real click.
 [screen-targets](https://github.com/the16thpythonist/screen-targets) detector service runs, the same
 shortcut first puts letters on the buttons, links and text fields it finds in a screenshot of the
 window (text fields get a white key). Typing a label clicks the middle of that target; <kbd>Space</kbd>
-switches to the grid. Without the service, or if it takes longer than 4 seconds, the grid opens
+switches to the grid, <kbd>Esc</kbd> closes. No banner covers the window. Without the service, or if it takes longer than 4 seconds, the grid opens
 directly. The window screenshot goes to `$XDG_RUNTIME_DIR/window-hints/` and only to the local
 service socket (`$XDG_RUNTIME_DIR/screen-targets.sock`); turn it off with the `detect-targets` setting.
 
@@ -63,7 +63,7 @@ window on the current workspace are skipped.
 | Action | Default | keyd line (CapsLock as layer `nav`) | Gives |
 |---|---|---|---|
 | Window hints | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> | `[nav]` `space = M-C-A-space` | <kbd>Caps</kbd>+<kbd>Space</kbd> |
-| Click grid | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> | `[nav+alt]` `dot = M-C-A-dot` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> |
+| Click grid | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> | `[nav]` and `[nav+alt]` `dot = M-C-A-dot` | <kbd>Caps</kbd>+<kbd>.</kbd> or <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> |
 | Next screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> | `[nav+alt]` `k = M-C-A-down` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> |
 | Previous screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> | `[nav+alt]` `i = M-C-A-up` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> |
 

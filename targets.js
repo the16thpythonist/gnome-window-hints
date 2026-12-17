@@ -112,10 +112,7 @@ export class TargetOverlay {
             x: this._rect.x, y: this._rect.y, width: this._rect.w, height: this._rect.h,
         });
         this._actor.add_child(this._dim);
-        this._status = new St.Label({style_class: 'window-hints-targets-status', text: 'Finding targets…  ·  Space: grid'});
-        this._actor.add_child(this._status);
         Main.layoutManager.uiGroup.add_child(this._actor);
-        this._placeStatus();
 
         this._grab = Main.pushModal(this._actor);
         this._actor.connect('key-press-event', (_a, event) => this._onKeyPress(event));
@@ -159,11 +156,6 @@ export class TargetOverlay {
 
     _connect(obj, signal, fn) {
         this._signals.push([obj, obj.connect(signal, fn)]);
-    }
-
-    _placeStatus() {
-        const [, w] = this._status.get_preferred_width(-1);
-        this._status.set_position(Math.round(this._rect.x + (this._rect.w - w) / 2), this._rect.y + 8);
     }
 
     async _detect() {
@@ -312,9 +304,6 @@ export class TargetOverlay {
             const ty = Math.max(r.y, p.box.y - h + 3);
             p.actor.set_position(Math.round(tx), Math.round(ty));
         }
-        this._actor.set_child_above_sibling(this._status, null);
-        this._status.text = `${this._labels.length} targets  ·  Space: grid  ·  Esc`;
-        this._placeStatus();
         console.debug(`window-hints: ${this._labels.length} targets, screenshot ${this._shotMs} ms, detector ${ms} ms`);
     }
 

@@ -83,12 +83,3 @@
   border: 1px solid rgba(246, 211, 45, 0.67);
   border-radius: 3px;
 }
-
-.window-hints-targets-status {
-  background-color: rgba(30, 30, 32, 0.92);
-  color: #ffffff;
-  font-size: 10.5pt;
-  padding: 4px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
