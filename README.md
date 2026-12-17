@@ -50,6 +50,8 @@ window (text fields get a white key). Typing a label clicks the middle of that t
 switches to the grid, <kbd>Esc</kbd> closes. No banner covers the window. Without the service, or if it takes longer than 4 seconds, the grid opens
 directly. The window screenshot goes to `$XDG_RUNTIME_DIR/window-hints/` and only to the local
 service socket (`$XDG_RUNTIME_DIR/screen-targets.sock`); turn it off with the `detect-targets` setting.
+Setting up the service takes four commands; see screen-targets'
+[quick start](https://github.com/the16thpythonist/screen-targets#quick-start-background-service-for-window-hints).
 
 ## Focus another screen
 
