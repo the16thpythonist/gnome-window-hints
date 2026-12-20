@@ -19,9 +19,9 @@
       <description>Shortcut that focuses the most recently used window on the next screen to the left (wrapping around). Screens without a window on the current workspace are skipped.</description>
     </key>
     <key name="show-grid" type="as">
-      <default><![CDATA[['<Super><Control><Alt>period']]]></default>
+      <default><![CDATA[['<Super><Control>period']]]></default>
       <summary>Show the click grid</summary>
-      <description>Shortcut that puts a grid of two-letter cells over the focused window. Typing a cell's letters (row, then column) clicks the middle of that cell. Pressing it again closes the grid. The default is meant to be sent by a key remapper (keyd: Caps+Alt+Period).</description>
+      <description>Shortcut that puts a grid of two-letter cells over the focused window. Typing a cell's letters (row, then column) clicks the middle of that cell. Pressing it again closes the grid. The default is meant to be sent by a key remapper (keyd: Caps+Period). It has no Alt on purpose: Electron apps such as VS Code treat a lone Alt press as 'toggle the menu bar' and close their open menus, so menus could not be navigated with the grid.</description>
     </key>
     <key name="detect-targets" type="b">
       <default>true</default>
@@ -48,6 +48,11 @@
       <default>'#f6d32d'</default>
       <summary>Label colour</summary>
       <description>Colour of the target labels and their outlines, as #rrggbb or #rgb.</description>
+    </key>
+    <key name="target-link-color" type="s">
+      <default>'#7ee787'</default>
+      <summary>Label colour for links</summary>
+      <description>Colour for links in terminals and code editors (the detector's 'link' class), as #rrggbb or #rgb. These are clicked with Ctrl held, since such links only open on Ctrl+click.</description>
     </key>
     <key name="target-text-field-color" type="s">
       <default>'#ffffff'</default>

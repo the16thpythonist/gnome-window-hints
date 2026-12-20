@@ -11,7 +11,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {alphabetOf, isShortcut, keyChar} from './util.js';
+import {KeyGrab, alphabetOf, keyChar, keysymsOf} from './util.js';
 
 const CELL_W = 64;   // target cell size in px; the real size fits the window
 const CELL_H = 40;
@@ -66,8 +66,10 @@ export class GridOverlay {
         this._actor.add_child(this._area);
         Main.layoutManager.uiGroup.add_child(this._actor);
 
-        this._grab = Main.pushModal(this._actor);
-        this._actor.connect('key-press-event', (_a, event) => this._onKeyPress(event));
+        // Keys as shell shortcuts, not a modal grab, so the window keeps its
+        // focus and open menus stay open (see KeyGrab).
+        this._keys = new KeyGrab([Clutter.KEY_Escape, Clutter.KEY_BackSpace, ...keysymsOf(alphabet)],
+            k => this._onKey(k));
         this._actor.connect('button-release-event', () => {
             this.close();
             return Clutter.EVENT_STOP;
@@ -121,15 +123,16 @@ export class GridOverlay {
         this._signals.push([obj, obj.connect(signal, fn)]);
     }
 
-    _onKeyPress(event) {
-        const keysym = event.get_key_symbol();
-        if (keysym === Clutter.KEY_Escape || isShortcut(this._settings, 'show-grid', event)) {
+    _onKey(keysym) {
+        if (this._closed)
+            return;
+        if (keysym === Clutter.KEY_Escape) {
             this.close();
-            return Clutter.EVENT_STOP;
+            return;
         }
         if (keysym === Clutter.KEY_BackSpace) {
             this._select('');
-            return Clutter.EVENT_STOP;
+            return;
         }
         const char = keyChar(keysym);
         if (!this._typed && this._rowChars.includes(char)) {
@@ -142,7 +145,6 @@ export class GridOverlay {
             this.close();
             this._onClick(Math.round(x), Math.round(y));
         }
-        return Clutter.EVENT_STOP;   // everything else is ignored
     }
 
     _select(rowChar) {
@@ -221,10 +223,8 @@ export class GridOverlay {
         for (const [obj, id] of this._signals)
             obj.disconnect(id);
         this._signals = [];
-        if (this._grab) {
-            Main.popModal(this._grab);
-            this._grab = null;
-        }
+        this._keys?.release();
+        this._keys = null;
         this._actor?.destroy();
         this._actor = null;
         this._onClosed?.(this);

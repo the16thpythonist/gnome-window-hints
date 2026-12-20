@@ -65,7 +65,7 @@ window on the current workspace are skipped.
 | Action | Default | keyd line (CapsLock as layer `nav`) | Gives |
 |---|---|---|---|
 | Window hints | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> | `[nav]` `space = M-C-A-space` | <kbd>Caps</kbd>+<kbd>Space</kbd> |
-| Click grid | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> | `[nav]` and `[nav+alt]` `dot = M-C-A-dot` | <kbd>Caps</kbd>+<kbd>.</kbd> or <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> |
+| Click grid | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>.</kbd> (no Alt, so open menus stay open) | `[nav]` and `[nav+alt]` `dot = M-C-dot` | <kbd>Caps</kbd>+<kbd>.</kbd> or <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> |
 | Next screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> | `[nav+alt]` `k = M-C-A-down` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> |
 | Previous screen | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> | `[nav+alt]` `i = M-C-A-up` | <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> |
 

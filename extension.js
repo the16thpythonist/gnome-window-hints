@@ -346,6 +346,8 @@ export default class WindowHintsExtension extends Extension {
         // inside the compositor, so it can click like a real mouse.
         this._pointer = Clutter.get_default_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        this._keyboard = Clutter.get_default_backend().get_default_seat()
+            .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         Main.wm.addKeybinding('show-grid', this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL,
@@ -373,6 +375,7 @@ export default class WindowHintsExtension extends Extension {
             GLib.source_remove(this._clickSource);
         this._clickSource = 0;
         this._pointer = null;
+        this._keyboard = null;
         this._settings = null;
     }
 
@@ -406,7 +409,7 @@ export default class WindowHintsExtension extends Extension {
             return;
         }
         const t = new TargetOverlay(this._settings, win, {
-            click: (x, y) => this._clickAt(x, y),
+            click: (x, y, ctrl) => this._clickAt(x, y, ctrl),
             grid: w => this._openGrid(w),
             closed: o => {
                 if (this._targets === o)
@@ -431,15 +434,21 @@ export default class WindowHintsExtension extends Extension {
 
     // Moves the mouse to (x, y) and left-clicks, a moment after the grid has
     // let go of the input so the click reaches the window below.
-    _clickAt(x, y) {
+    // With ctrl, Control is held during the click (links in terminals and
+    // editors open only with Ctrl+click).
+    _clickAt(x, y, ctrl = false) {
         if (this._clickSource)
             GLib.source_remove(this._clickSource);
         this._clickSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
             this._clickSource = 0;
             const t = GLib.get_monotonic_time();
             this._pointer.notify_absolute_motion(t, x, y);
+            if (ctrl)
+                this._keyboard.notify_keyval(t, Clutter.KEY_Control_L, Clutter.KeyState.PRESSED);
             this._pointer.notify_button(t, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
             this._pointer.notify_button(t, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+            if (ctrl)
+                this._keyboard.notify_keyval(t, Clutter.KEY_Control_L, Clutter.KeyState.RELEASED);
             return GLib.SOURCE_REMOVE;
         });
     }

@@ -319,7 +319,7 @@ async function run() {
 const grid = () => ext()?.stateObj?.grid;
 
 async function showGrid() {
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(300);
     return grid();
 }
@@ -334,7 +334,9 @@ async function testGrid() {
     const title = () => win.get_title();
 
     let g = await showGrid();
-    check('grid: shortcut shows the grid', !!g && !g.closed && Main.modalCount === 1);
+    check('grid: shortcut shows the grid', !!g && !g.closed);
+    check('grid: no modal grab, the window keeps the keyboard (its open menus stay open)',
+        Main.modalCount === 0 && global.display.focus_window === win);
     const fr = rect(win);
     check('grid: covers the focused window',
         g.rect.x === fr.x && g.rect.y === fr.y && g.rect.w === fr.w && g.rect.h === fr.h,
@@ -380,7 +382,7 @@ async function testGrid() {
 
     g = await showGrid();
     type(code9[0]);
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(300);
     check('grid: shortcut again closes without clicking', g.closed && Main.modalCount === 0 && title() === 'Buttons: 5');
 
@@ -419,7 +421,13 @@ function fakeDetector(path, win, mode) {
                 [...box(1 / 6, 0.25), 0.7, 'text', 'Text Input'],
                 // A stacked pair (icon above its name) on button 3: merged into one target.
                 [...box(5 / 6, 0.2), 0.6, 'clickable', 'File Icon'],
-                [...box(5 / 6, 0.2).map((v, k) => (k === 1 ? v + 22 * s : v)), 0.6, 'clickable', 'Text'],
+                [...box(5 / 6, 0.2).map((v, k) => (k === 1 ? v + 22 * s : k === 0 ? v - 10 : k === 2 ? 40 : v)), 0.6, 'clickable', 'Text'],
+                // Two list rows of equal width that touch: two targets, not merged.
+                [...box(1 / 2, 0.8).map((v, k) => (k === 0 ? v - 30 : k === 2 ? 80 : v)), 0.6, 'clickable', 'Row'],
+                [...box(1 / 2, 0.8).map((v, k) => (k === 0 ? v - 30 : k === 1 ? v + 20 : k === 2 ? 80 : v)), 0.6, 'clickable', 'Row'],
+                // A link inside a large text field (a URL in a terminal): its own target, class link.
+                [...box(1 / 6, 0.45).map((v, k) => (k === 0 ? v - 60 : k === 1 ? v - 40 : k === 2 ? 140 : k === 3 ? 100 : v)), 0.6, 'text', 'Terminal'],
+                [...box(1 / 6, 0.45).map((v, k) => (k === 2 ? 60 : k === 3 ? 14 : v)), 0.6, 'link', 'Link'],
             ]};
             conn.get_output_stream().write_all(new TextEncoder().encode(`${JSON.stringify(reply)}\n`), null);
             conn.close(null);
@@ -451,7 +459,7 @@ async function testTargets() {
     const fake = fakeDetector(sock, win, mode);
 
     // Labels on the detected targets.
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(1500);
     let t = targetsOverlay();
     check('targets: shortcut asks the detector', fake.requests.length === 1 &&
@@ -459,8 +467,10 @@ async function testTargets() {
     const [, png] = GLib.file_get_contents(fake.requests[0].image);
     const pngW = new DataView(png.buffer, png.byteOffset, 24).getUint32(16);
     check('targets: the screenshot is sent scaled down', pngW <= 1024 && pngW >= 900, `${pngW} px wide`);
-    check('targets: one label per target, stacked pair merged', t && !t.closed && t.labels.length === 4, `${t?.labels.length}`);
+    check('targets: one label per target, stacked pair merged, list rows kept apart, link kept apart from its terminal',
+        t && !t.closed && t.labels.length === 8, `${t?.labels.length}`);
     check('targets: text fields are marked', t?.labels.some(l => l.cls === 'text'));
+    check('targets: links are marked', t?.labels.filter(l => l.cls === 'link').length === 1);
     await screenshot('6-targets');
     const centred = l => {
         const [x, y] = l.actor.get_transformed_position(), [w, h] = l.actor.get_transformed_size();
@@ -475,19 +485,40 @@ async function testTargets() {
     check('targets: typing a label clicks that target', t.closed && Main.modalCount === 0 && title() === 'Targets: 9',
         `${nine.hint} -> ${title()}`);
 
+    // A link is clicked with Ctrl held.
+    {
+        const so = ext().stateObj, orig = so._clickAt;
+        let got = null;
+        so._clickAt = (x, y, ctrl) => {
+            got = {x, y, ctrl};     // recorded only: a real click would change the test window
+        };
+        key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
+        await sleep(1500);
+        const tl = targetsOverlay();
+        const link = tl?.labels.find(l => l.cls === 'link');
+        if (link)
+            type(link.hint);
+        await sleep(500);
+        so._clickAt = orig;
+        check('targets: a link is clicked with Ctrl held', !!link && got?.ctrl === true &&
+            Math.abs(got.x - link.x) <= 1 && Math.abs(got.y - link.y) <= 1, JSON.stringify(got));
+        key(Clutter.KEY_Escape);
+        await sleep(300);
+    }
+
     // Space switches to the grid.
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(1500);
     t = targetsOverlay();
     key(Clutter.KEY_space);
     await sleep(300);
-    check('targets: Space switches to the grid', t?.closed && !!grid() && !targetsOverlay() && Main.modalCount === 1);
+    check('targets: Space switches to the grid', t?.closed && !!grid() && !targetsOverlay() && Main.modalCount === 0);
     key(Clutter.KEY_Escape);
     await sleep(300);
     check('targets: Esc in the grid closes everything', !grid() && Main.modalCount === 0);
 
     // Esc closes the targets without clicking.
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(1500);
     key(Clutter.KEY_Escape);
     await sleep(300);
@@ -497,7 +528,7 @@ async function testTargets() {
     // Style "tag" and an own colour: labels above-left of the target, outlines in that colour.
     settings().set_string('target-style', 'tag');
     settings().set_string('target-color', '#e01b24');
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(1500);
     t = targetsOverlay();
     const above = l => l.actor.get_transformed_position()[1] + l.actor.get_transformed_size()[1] <= l.box.y + 4;
@@ -513,7 +544,7 @@ async function testTargets() {
 
     // A detector that never answers: the grid opens after the timeout.
     mode.silent = true;
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(800);
     check('targets: waiting shows the overlay without labels', !!targetsOverlay() && targetsOverlay().labels.length === 0);
     await sleep(2000);
@@ -525,7 +556,7 @@ async function testTargets() {
 
     // No detector at all: the grid opens directly.
     fake.stop();
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(300);
     check('targets: without the service the grid opens directly', !targetsOverlay() && !!grid());
     key(Clutter.KEY_Escape);
@@ -559,7 +590,7 @@ async function demoTargets(sock) {
     win.activate(global.get_current_time());
     await sleep(1500);
     settings().set_string('detector-socket', sock);
-    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]);
+    key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
     await sleep(3000);
     log(`demo: ${ext().stateObj.targets?.labels.length ?? 0} labels`);
     await screenshot('demo-targets');
@@ -567,6 +598,20 @@ async function demoTargets(sock) {
     await sleep(400);
     await screenshot('demo-targets-typed');
     key(Clutter.KEY_Escape);
+    await sleep(400);
+    // The same window snapped to the left half and maximised.
+    for (const [name, mods, k] of [['tiled', [SUPER], Clutter.KEY_Left], ['max', [SUPER], Clutter.KEY_Up]]) {
+        key(k, mods);
+        await sleep(1500);
+        const f = win.get_frame_rect(), b = win.get_buffer_rect();
+        log(`demo ${name}: frame ${f.x},${f.y} ${f.width}x${f.height} buffer ${b.x},${b.y} ${b.width}x${b.height}`);
+        key(Clutter.KEY_period, [SUPER, Clutter.KEY_Control_L]);
+        await sleep(3000);
+        log(`demo ${name}: ${ext().stateObj.targets?.labels.length ?? 0} labels`);
+        await screenshot(`demo-targets-${name}`);
+        key(Clutter.KEY_Escape);
+        await sleep(400);
+    }
     settings().reset('detector-socket');
     win.kill();
 }

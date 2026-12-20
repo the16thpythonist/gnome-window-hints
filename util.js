@@ -3,6 +3,10 @@
 // Keyboard helpers shared by the window hints and the click grid.
 
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 // Parses an accelerator like '<Super>j' into a keysym and modifier masks, so a
 // shortcut can close its overlay again while the overlay holds the keyboard.
@@ -115,4 +119,57 @@ export function targetStyle(style, rgb, opacity) {
         tag: `background-color: ${c(0.94)}; color: #1c1c1c; border: 1px solid rgba(0, 0, 0, 0.55);`,
     }[style] ?? '';
     return {label, outline: `border: 1px solid ${c(0.67)};`};
+}
+
+/**
+ * Takes single keys as shell shortcuts while an overlay is shown, instead of a
+ * modal grab. A modal grab takes the keyboard from the focused window, and
+ * Electron and Chromium apps close their open menus and dropdowns when that
+ * happens; with shortcuts the window keeps its focus, so a menu opened through
+ * the overlay can be navigated with it too.
+ */
+export class KeyGrab {
+    /**
+     * @param {number[]} keysyms - keys to take (letters, digits, Escape, BackSpace, space)
+     * @param {Function} onKey - called with the keysym of each press
+     */
+    constructor(keysyms, onKey) {
+        this._actions = new Map();
+        for (const keysym of new Set(keysyms)) {
+            const name = Clutter.keyval_name(keysym);
+            if (!name)
+                continue;
+            const action = global.display.grab_accelerator(name, Meta.KeyBindingFlags.NONE);
+            if (action === Meta.KeyBindingAction.NONE)
+                continue;   // taken by something else: that key just does nothing here
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), Shell.ActionMode.ALL);
+            this._actions.set(action, keysym);
+        }
+        this._id = global.display.connect('accelerator-activated', (_d, action) => {
+            const keysym = this._actions.get(action);
+            if (keysym !== undefined)
+                onKey(keysym);
+        });
+    }
+
+    release() {
+        if (!this._actions)
+            return;
+        global.display.disconnect(this._id);
+        for (const action of this._actions.keys()) {
+            global.display.ungrab_accelerator(action);
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), Shell.ActionMode.NONE);
+        }
+        this._actions = null;
+    }
+}
+
+/**
+ * The keysyms of a set of hint characters (letters and digits only).
+ *
+ * @param {string[]} chars - lower-case characters
+ * @returns {number[]}
+ */
+export function keysymsOf(chars) {
+    return chars.map(c => Clutter.unicode_to_keysym(c.codePointAt(0))).filter(k => k);
 }

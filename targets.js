@@ -11,13 +11,14 @@
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {TARGET_STYLES, isShortcut, keyChar, makeHints, parseColor, targetStyle} from './util.js';
+import {KeyGrab, TARGET_STYLES, alphabetOf, keyChar, keysymsOf, makeHints, parseColor, targetStyle} from './util.js';
 
 const TIMEOUT_MS = 4000;
 const SHOT_PX = 1024;       // long side of the image sent to the detector (its input size)
@@ -60,7 +61,16 @@ export function mergeStacked(boxes) {
                 const a = groups[i].box, b = groups[j].box;
                 const gap = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
                 const dx = Math.abs((a.x + a.w / 2) - (b.x + b.w / 2));
-                if (gap <= MERGE_GAP && dx < 0.25 * Math.max(a.w, b.w)) {
+                // Only an icon over its name (clearly different widths), and
+                // never chained: list rows of equal width that touch would
+                // otherwise fold a whole sidebar into one target.
+                // Never across classes or into a box that contains the other (a
+                // link inside a terminal must keep its own target).
+                const pa = groups[i].parts, pb = groups[j].parts;
+                const pair = pa.length === 1 && pb.length === 1 &&
+                    pa[0].cls === 'clickable' && pb[0].cls === 'clickable' && gap >= -2 &&
+                    Math.min(a.w, b.w) < 0.7 * Math.max(a.w, b.w);
+                if (gap <= MERGE_GAP && dx < 0.25 * Math.max(a.w, b.w) && pair) {
                     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
                     groups[i].box = {x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y};
                     groups[i].parts.push(...groups[j].parts);
@@ -75,7 +85,7 @@ export function mergeStacked(boxes) {
         const main = g.parts.reduce((m, p) => (p.w * p.h > m.w * m.h ? p : m));
         return {
             x: main.x + main.w / 2, y: main.y + main.h / 2, box: g.box,
-            cls: g.parts.some(p => p.cls === 'text') ? 'text' : 'clickable',
+            cls: g.parts.some(p => p.cls === 'text') ? 'text' : main.cls === 'link' ? 'link' : 'clickable',
         };
     });
 }
@@ -114,8 +124,10 @@ export class TargetOverlay {
         this._actor.add_child(this._dim);
         Main.layoutManager.uiGroup.add_child(this._actor);
 
-        this._grab = Main.pushModal(this._actor);
-        this._actor.connect('key-press-event', (_a, event) => this._onKeyPress(event));
+        // Keys as shell shortcuts, not a modal grab: the window keeps its focus,
+        // so its open menus and dropdowns stay open (see KeyGrab).
+        this._keys = new KeyGrab([Clutter.KEY_Escape, Clutter.KEY_space, Clutter.KEY_BackSpace,
+            ...keysymsOf(alphabetOf(settings.get_string('hint-chars')))], k => this._onKey(k));
         this._actor.connect('button-release-event', () => {
             this.close();
             return Clutter.EVENT_STOP;
@@ -175,12 +187,24 @@ export class TargetOverlay {
         if (this._closed)
             return;
         const scale = imgW / this._buffer.w;
-        const reply = await this._ask({image: path, scale});
+        const reply = await this._ask({image: path, scale, window: this._windowInfo()});
         if (this._closed)
             return;
         if (!reply.ok)
             throw new Error(reply.error ?? 'detector error');
         this._show(reply.targets, scale, reply.ms);
+    }
+
+    // Facts about the window, sent along for the detector's debug log (--keep).
+    _windowInfo() {
+        const w = this._win, f = w.get_frame_rect(), b = this._buffer, mon = w.get_monitor();
+        const wa = Main.layoutManager.getWorkAreaForMonitor(mon);
+        return {
+            app: w.get_wm_class() ?? '', x11: w.get_client_type() === Meta.WindowClientType.X11,
+            frame: [f.x, f.y, f.width, f.height], buffer: [b.x, b.y, b.w, b.h],
+            workarea: [wa.x, wa.y, wa.width, wa.height], monitor_scale: global.display.get_monitor_scale(mon),
+            source: this._srcSize ?? null, visible: [this._rect.x, this._rect.y, this._rect.w, this._rect.h],
+        };
     }
 
     // The window's image straight from the compositor, scaled down to the
@@ -191,6 +215,7 @@ export class TargetOverlay {
         if (!surface)
             throw new Error('no window image');
         const sw = surface.getWidth(), sh = surface.getHeight();
+        this._srcSize = [sw, sh];
         const f = Math.min(1, SHOT_PX / Math.max(sw, sh));
         const tw = Math.max(1, Math.round(sw * f)), th = Math.max(1, Math.round(sh * f));
         const out = new Cairo.ImageSurface(Cairo.Format.RGB24, tw, th);
@@ -288,13 +313,15 @@ export class TargetOverlay {
         const looks = {
             clickable: targetStyle(style, parseColor(set.get_string('target-color')) ?? [246, 211, 45], opacity),
             text: targetStyle(style, parseColor(set.get_string('target-text-field-color')) ?? [255, 255, 255], opacity),
+            link: targetStyle(style, parseColor(set.get_string('target-link-color')) ?? [126, 231, 135], opacity),
         };
+        const look = cls => looks[cls] ?? looks.clickable;
         // Faint outlines first, so every label lies above every outline.
         const outline = set.get_boolean('target-outline');
         for (const p of this._labels) {
             p.outline = new St.Widget({
                 style_class: 'window-hints-target-box',
-                style: looks[p.cls === 'text' ? 'text' : 'clickable'].outline,
+                style: look(p.cls).outline,
                 x: Math.round(p.box.x), y: Math.round(p.box.y),
                 width: Math.round(p.box.w), height: Math.round(p.box.h),
                 visible: outline,
@@ -305,7 +332,7 @@ export class TargetOverlay {
         for (const p of this._labels) {
             p.actor = new St.Label({
                 style_class: `window-hints-target ${style}`,
-                style: looks[p.cls === 'text' ? 'text' : 'clickable'].label,
+                style: look(p.cls).label,
                 text: p.hint.toUpperCase(),
             });
             if (p.cls === 'text')
@@ -323,33 +350,34 @@ export class TargetOverlay {
         console.debug(`window-hints: ${this._labels.length} targets, screenshot ${this._shotMs} ms, detector ${ms} ms`);
     }
 
-    _onKeyPress(event) {
-        const keysym = event.get_key_symbol();
-        if (keysym === Clutter.KEY_Escape || isShortcut(this._settings, 'show-grid', event)) {
+    _onKey(keysym) {
+        if (this._closed)
+            return;
+        if (keysym === Clutter.KEY_Escape) {
             this.close();
-            return Clutter.EVENT_STOP;
+            return;
         }
         if (keysym === Clutter.KEY_space) {
             this._toGrid();
-            return Clutter.EVENT_STOP;
+            return;
         }
         if (keysym === Clutter.KEY_BackSpace) {
             this._setTyped(this._typed.slice(0, -1));
-            return Clutter.EVENT_STOP;
+            return;
         }
         const char = keyChar(keysym);
         if (!char || !this._labels.length)
-            return Clutter.EVENT_STOP;
+            return;
         const typed = this._typed + char;
         const matches = this._labels.filter(p => p.hint.startsWith(typed));
         if (matches.length === 1 && matches[0].hint === typed) {
             const {x, y} = matches[0];
             this.close();
-            this._cb.click(Math.round(x), Math.round(y));
+            // Links in terminals and editors only open with Ctrl+click.
+            this._cb.click(Math.round(x), Math.round(y), matches[0].cls === 'link');
         } else if (matches.length) {
             this._setTyped(typed);
         }
-        return Clutter.EVENT_STOP;
     }
 
     _setTyped(typed) {
@@ -381,10 +409,8 @@ export class TargetOverlay {
         for (const [obj, id] of this._signals)
             obj.disconnect(id);
         this._signals = [];
-        if (this._grab) {
-            Main.popModal(this._grab);
-            this._grab = null;
-        }
+        this._keys?.release();
+        this._keys = null;
         this._actor?.destroy();
         this._actor = null;
         this._cb.closed?.(this);
